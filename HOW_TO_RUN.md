@@ -184,7 +184,7 @@ test_config.json 原有训练config及checkpoint SHA256保留，另记 test_argu
 
 ## 专用训练脚本顶部参数（当前版本）
 
-`sh/start_train_synapse.sh` 与 `sh/start_train_acdc.sh` 集中定义 MAX_EPOCHS、MAX_ITERATIONS、IMG_SIZE、BATCH_SIZE、BASE_LR、NUM_WORKERS、SEED、USE_AMP；ACDC 另有 AUTO_TEST，Synapse 原有 TOPN 和 SAVE_LAST 配置保持不变。外部环境变量优先（包括队列逐次传入的 SEED）。默认 MAX_EPOCHS=150，MAX_ITERATIONS 为空；显式给 MAX_ITERATIONS 时不补填 MAX_EPOCHS。若两者均显式非空，沿用原互斥校验。论文第4.2节为 batch24、LR0.01、Synapse14000次与ACDC20000次迭代；原作者公开Synapse trainer 默认150轮。ACDC默认150轮是本工程统一设置，不是原论文报告值。当前batch6及按batch线性缩放LR的规则不变；BASE_LR为空时自动计算，显式非空值优先。直接调用公共脚本或Python且不指定预算仍保留论文迭代默认值。
+`sh/start_train_synapse.sh` 与 `sh/start_train_acdc.sh` 集中定义 MAX_EPOCHS、MAX_ITERATIONS、IMG_SIZE、BATCH_SIZE、BASE_LR、NUM_WORKERS、SEED、USE_AMP；ACDC 另有 AUTO_TEST，Synapse 原有 TOPN 和 SAVE_LAST 配置保持不变。外部环境变量优先（包括队列逐次传入的 SEED）。两个专用入口顶部均有 DEFAULT_MAX_EPOCHS=150，可直接改为任意正整数（如300、400），并非最大允许值。MAX_EPOCHS 和 MAX_ITERATIONS 均为空时使用该默认轮数；外部 MAX_EPOCHS 非空时优先使用指定轮数，显式给 MAX_ITERATIONS 时不补填 MAX_EPOCHS。若两者均显式非空，沿用原互斥校验。论文第4.2节为 batch24、LR0.01、Synapse14000次与ACDC20000次迭代；原作者公开Synapse trainer 默认150轮。ACDC默认150轮是本工程统一设置，不是原论文报告值。当前batch6及按batch线性缩放LR的规则不变；BASE_LR为空时自动计算，显式非空值优先。直接调用公共脚本或Python且不指定预算仍保留论文迭代默认值。
 
 ```bash
 # 专用入口默认150轮，或明确指定轮数

@@ -8,17 +8,16 @@ set -euo pipefail
 # ==================== 主要训练参数 ====================
 # 原论文：batch=24、初始LR=0.01、Synapse训练14000次迭代。
 # 原作者Synapse公开trainer按max_epochs控制，默认150轮；ACDC的150轮为本工程统一配置。
-# 默认按150轮训练；如需论文的固定迭代预算，设MAX_ITERATIONS=14000。
-# MAX_ITERATIONS为空时默认150轮；若显式给MAX_ITERATIONS，则不补填MAX_EPOCHS。
-# 同时显式设置两种非空预算时，沿用Python原有互斥检查。
-export MAX_ITERATIONS="${MAX_ITERATIONS:-}"  # 论文模式可将空默认值改为14000
-
-
-if [[ -z "$MAX_ITERATIONS" ]]; then
-  export MAX_EPOCHS="${MAX_EPOCHS:-150}"
-else
-  export MAX_EPOCHS="${MAX_EPOCHS:-}"
+# 在这里直接修改默认训练轮数，例如150、300、400；不是上限。
+DEFAULT_MAX_EPOCHS=150
+# 迭代预算默认留空；若需要按论文迭代数训练，可填写14000。
+export MAX_ITERATIONS="${MAX_ITERATIONS:-}"
+# 外部传入的MAX_EPOCHS优先；两种预算均未指定时使用上面的默认轮数。
+export MAX_EPOCHS="${MAX_EPOCHS:-}"
+if [[ -z "$MAX_EPOCHS" && -z "$MAX_ITERATIONS" ]]; then
+  export MAX_EPOCHS="$DEFAULT_MAX_EPOCHS"
 fi
+# 两种预算同时非空时，沿用原Python互斥检查。
 
 export IMG_SIZE="${IMG_SIZE:-224}"
 export BATCH_SIZE="${BATCH_SIZE:-6}"       # 论文为24；保留当前单卡适配值6
