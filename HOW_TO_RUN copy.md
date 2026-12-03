@@ -1,0 +1,68 @@
+# 操作指南（先验收，后正式训练）
+
+## 1. 安装
+解压ZIP，进入目标本地TransUNet仓库，确认分支codex_deal_1与HEAD 02ef0010b36eb8328b5e689eadaf613602edf9b8。不要reset覆盖修改。
+
+```bash
+python /实际解压目录/TransUNet_reproduction_patch/install_patch.py --repo "$PWD"
+python /实际解压目录/TransUNet_reproduction_patch/install_patch.py --repo "$PWD" --apply
+git status --short
+```
+安装器不提交不推送，拒绝冲突。使用已有兼容PyTorch虚拟环境或独立环境；不要将旧torch 1.4安装到EMCAD环境。缺失依赖按需安装：`python -m pip install -r requirements-medical.txt`（建议独立环境）。`python -m tests.test_adapter`验证合成流程。原仓库README的2026年2月说明指出Google ViT原地址可能失效，作者备用目录：https://drive.google.com/drive/folders/1ACJEoTp-uqfFJ73qS3eUObQh52nGuzCd 。
+
+```bash
+export PRETRAINED_WEIGHT="$(realpath ../../../../pretrained_pth)/vit_checkpoint/imagenet21k/R50+ViT-B_16.npz"
+# 或指定上四级pretrained_pth中实际存放的权重文件
+export CUDA_VISIBLE_DEVICES=0
+export BATCH_SIZE=6   # 示例；非实测可用值
+python -m tests.check_real_model --classes 9 --batch "$BATCH_SIZE" --pretrained "$PRETRAINED_WEIGHT"
+python -m tests.check_real_model --classes 4 --batch "$BATCH_SIZE" --pretrained "$PRETRAINED_WEIGHT"
+```
+如使用Conda启动器，可设置CONDA_BASE和CONDA_ENV_PREFIX（均非空才激活）；否则使用当前已激活环境。若目标batch OOM，明确修改并记录，不自动缩小网络。
+
+## 2. Synapse
+使用前一U-Net或EMCAD已共同确定的患者级划分JSON；不要每个模型重新抽取。没有时只生成一次：
+
+```bash
+mkdir -p benchmark_splits
+python -m medical.run prepare-synapse --out benchmark_splits/synapse_fixed.json --val-cases 3 --seed 2222
+export SPLIT="$PWD/benchmark_splits/synapse_fixed.json"
+# 如果有完整且独立的验证H5目录：
+export VAL_VOLUME_DIR=/实际独立验证H5目录
+python -m medical.preflight --dataset Synapse --split "$SPLIT" --val-volume-dir "$VAL_VOLUME_DIR" --audit-raw-labels --out benchmark_splits/synapse_preflight.json
+```
+无验证H5时删除VAL_VOLUME_DIR参数/变量，程序需原始CT目录验证切片完整性；不回退test_vol。标签映射核验后再设置LABEL_MAP_SOURCE为可追溯证据，例如通过的审计报告路径。路径文字不代表真实核验已经通过。真实训练前：
+
+```bash
+SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 BATCH_SIZE=6 bash sh/start_train_synapse.sh
+```
+查看smoke_runs/Synapse下的best.json并指定相应权重，`PHASE=val CKPT=/实际smoke权重.pth SAVE_PNG=1 bash sh/start_test_synapse.sh`；smoke不能进入正式测试。确认无错误、真实训练batch显存充足后，正式训练：
+
+```bash
+export LABEL_MAP_SOURCE=/已通过的标签映射证据
+MAX_ITERATIONS=14000 BATCH_SIZE=6 BASE_LR=0.0025 bash sh/start_train_synapse.sh
+# 或按原始代码150轮预算（与MAX_ITERATIONS互斥）：
+# MAX_EPOCHS=150 BATCH_SIZE=6 BASE_LR=0.0025 bash sh/start_train_synapse.sh
+PHASE=val CKPT=/实际验证best权重.pth bash sh/start_test_synapse.sh
+CKPT=/实际验证best权重.pth SAVE_PNG=0 bash sh/start_test_synapse.sh
+```
+
+## 3. ACDC
+默认data/ACDC路径与EMCAD一致，训练、验证、测试固定原列表，不自行划分。检查真实文件名及ED/ES分组、标签语义。
+
+```bash
+python -m medical.preflight --dataset ACDC --out benchmark_splits/acdc_preflight.json
+SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 BATCH_SIZE=6 bash sh/start_train_acdc.sh
+# 确认真实模型与数据冒烟通过后：
+LABEL_MAP_SOURCE=/已核验标签依据 MAX_ITERATIONS=20000 BATCH_SIZE=6 BASE_LR=0.0025 bash sh/start_train_acdc.sh
+PHASE=val CKPT=/实际验证best权重.pth bash sh/start_test_acdc.sh
+CKPT=/实际验证best权重.pth SAVE_PNG=0 bash sh/start_test_acdc.sh
+```
+
+## 4. 输出和统计
+项目logs/存独立日志；model_pth/<dataset>/<run_id>/存config.json、pretrain_audit.json、history.csv、history.json、topn.json、best.json及TopN权重；test_results下存metrics.csv、timing.csv、summary.json、test_config.json、predictions/*.npz。smoke_runs独立。`python -m medical.profile --dataset Synapse`（或ACDC）输出THOP估计，注意漏计和单位。实际模型参数量、显存、训练速度均需服务器实测。
+
+```bash
+python -m medical.compare --dataset Synapse --sample case0008:20 --model TransUNet=/实际测试predictions --model EMCAD=/实际EMCAD预测目录 --out comparison.pdf
+```
+支持多个--sample与--model。要求各模型有匹配的原图、GT及预测；EMCAD NIfTI读取需要SimpleITK；此前U-Net NPZ如果没有image键，需要重新导出原图证据后才可比较。对比工具未联调。真实PNG可用SAVE_PNG=1；默认保存无损体数据以节约制图时间。未支持完整断点续训、自动后台PID、真实spacing、NIfTI写入、概率图、切片级指标和批量汇总工具。测试summary中的距离是网格单位，不可直接作为毫米。若使用其他模型旧评价规则，须统一重评。

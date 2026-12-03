@@ -1,0 +1,10 @@
+# Use existing working CUDA PyTorch; do NOT install old torch==1.4.0 over it.
+ml-collections
+numpy
+scipy
+h5py
+Pillow
+matplotlib
+segmentation-mask-overlay
+nibabel
+thop
