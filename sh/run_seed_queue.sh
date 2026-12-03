@@ -37,15 +37,12 @@ done
 # 同时支持 EMCAD 的 CUDA_DEVICE 和现有 CUDA_VISIBLE_DEVICES；不覆盖用户明确指定的后者。
 export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-${CUDA_DEVICE:-0}}"
 export AUTO_TEST PYTHONUNBUFFERED=1
-# NumPy seed 取值为0~2^32-1。先验证全部参数；禁止重复 seed，避免误把重复实验计入统计。
-declare -A SEEN=()
+# NumPy seed 取值为0~2^32-1。允许重复 seed，按给定顺序逐次执行。
 SEEDS=()
 for raw in "$@"; do
   [[ "$raw" =~ ^[0-9]{1,10}$ ]] || { echo "[ERROR] 非法 seed: $raw" >&2; exit 2; }
   seed=$((10#$raw))
   (( seed <= 4294967295 )) || { echo "[ERROR] seed 超出 NumPy 范围: $raw" >&2; exit 2; }
-  [[ ! ${SEEN[$seed]+exists} ]] || { echo "[ERROR] 重复 seed: $seed" >&2; exit 2; }
-  SEEN[$seed]=1
   SEEDS+=("$seed")
 done
 
@@ -64,6 +61,7 @@ ACTIVE_START=''
 ACTIVE_LOG=''
 FAILED=()
 DONE_COUNT=0
+RUN_INDEX=0
 
 # 从本次独立控制台日志读取第一个 RUN_DIR；自动测试还会打印自己的 RUN_DIR，不能混用。
 record_status() {
@@ -94,17 +92,19 @@ log "[QUEUE] PID=$$ dataset=$DATASET_KEY seeds=${SEEDS[*]} GPU=$CUDA_VISIBLE_DEV
 log "[QUEUE] RUN_PURPOSE=${RUN_PURPOSE:-未填写}"
 log "[QUEUE] LOG=$QUEUE_LOG STATUS=$STATUS_FILE"
 for seed in "${SEEDS[@]}"; do
+  RUN_INDEX=$((RUN_INDEX+1))
   ACTIVE_SEED="$seed"
   ACTIVE_START="$(date '+%F %T')"
-  ACTIVE_LOG="$QUEUE_DIR/seed_${seed}.log"
-  log "[QUEUE] START seed=$seed console=$ACTIVE_LOG"
+  # 每个队列位置拥有独立日志；重复seed也绝不覆盖先前日志。
+  printf -v ACTIVE_LOG '%s/run_%03d_seed_%s.log' "$QUEUE_DIR" "$RUN_INDEX" "$seed"
+  log "[QUEUE] START run=$RUN_INDEX seed=$seed console=$ACTIVE_LOG"
   # 环境变量仅覆盖 seed；同队列的其他超参数继承同一配置。
   # 单次启动器默认后台；队列强制同步，含可选AUTO_TEST，wait获取完整任务退出码。
   # 不通过 ps/kill -0 轮询 PID，不会误把启动器返回当成训练完成。
   TRANSUNET_FOREGROUND=1 SEED="$seed" setsid bash "$LAUNCHER" > "$ACTIVE_LOG" 2>&1 < /dev/null &
   ACTIVE_PID=$!
   printf '%s\n' "$ACTIVE_PID" > "$QUEUE_DIR/active.pid"
-  log "[QUEUE] WAIT seed=$seed PID=$ACTIVE_PID"
+  log "[QUEUE] WAIT run=$RUN_INDEX seed=$seed PID=$ACTIVE_PID"
   if wait "$ACTIVE_PID"; then
     rc=0
   else
@@ -115,11 +115,11 @@ for seed in "${SEEDS[@]}"; do
   if (( rc == 0 )); then
     record_status SUCCESS 0
     DONE_COUNT=$((DONE_COUNT+1))
-    log "[QUEUE] SUCCESS seed=$seed"
+    log "[QUEUE] SUCCESS run=$RUN_INDEX seed=$seed"
   else
     record_status FAILED "$rc"
-    FAILED+=("$seed:$rc")
-    log "[QUEUE] FAILED seed=$seed exit_code=$rc（详见 $ACTIVE_LOG）"
+    FAILED+=("run=$RUN_INDEX,seed=$seed,exit=$rc")
+    log "[QUEUE] FAILED run=$RUN_INDEX seed=$seed exit_code=$rc（详见 $ACTIVE_LOG）"
     if [[ "$CONTINUE_ON_ERROR" == 0 ]]; then
       printf 'FAILED\n' > "$QUEUE_DIR/state.txt"
       log '[QUEUE] 失败即停止，未启动后续种子。'
