@@ -1,0 +1,77 @@
+"""CPU regression: controlled Dice values, actual runner and checkpoint I/O, not real model accuracy."""
+import json, tempfile, unittest
+from pathlib import Path
+from types import SimpleNamespace
+from contextlib import ExitStack
+from unittest.mock import patch
+import numpy as np
+import torch
+from torch import nn
+from torch.utils.data import TensorDataset
+from medical import run
+
+class StandIn(nn.Module):
+    def __init__(self,c):
+        super().__init__();self.conv=nn.Conv2d(1,c['classes'],1)
+    def forward(self,x):return self.conv(x)
+
+class TopNFlowTests(unittest.TestCase):
+    def exercise(self,dataset,enabled,threshold,expected,retained):
+        # Epoch 4 ties the tail, epoch 6 ties the updated tail. Neither qualifies.
+        scores=[.50,.80,.81,.80,.83,.81]
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+            root=Path(tmp);out=root/'train';pre=root/'fake.npz';pre.touch()
+            k=9 if dataset=='Synapse' else 4
+            ds=TensorDataset(torch.zeros(2,1,8,8),torch.ones(2,8,8,dtype=torch.long))
+            state={'train_slices':['sample'],'train_cases':list(range(18)),'test_cases':list(range(12)),'source_hashes':{},'train':[]}
+            calls=[];epoch=[0]
+            def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,**kw):
+                if out is not None:return {}
+                if not surface:
+                    epoch[0]+=1;calls.append(('basic',epoch[0],phase,limit))
+                    return {'dice':scores[epoch[0]-1],'iou':.4}
+                calls.append(('full',epoch[0],phase,limit))
+                # Deliberately reverse test quality relative to ranking Dice.
+                return dict(dice=1-scores[epoch[0]-1],hd95=float(epoch[0]),iou=.2,assd=2.,hd95_n=3,dice_n=4,
+                            by_case={'a':{},'b':{}},slices=4,distance_unit='voxel_grid',case_class_metrics=[])
+            for name,value in [('ROOT',root),('state',lambda c:(state,'test-fingerprint')),
+                               ('cases',lambda *a:[('val',np.zeros((1,8,8)),np.zeros((1,8,8)))]),
+                               ('Training',lambda *a:ds),('ACDCTraining',lambda *a:ds),('build',StandIn),
+                               ('load_pretrained',lambda *a:{'mock':True}),('evaluate',evaluate)]:
+                stack.enter_context(patch.object(run,name,value))
+            a=SimpleNamespace(dataset=dataset,data_root=str(root),split=None,val_volume_dir=None,raw_img_dir=None,
+                 label_map_source='synthetic test only',pretrained=str(pre),out=str(out),size=8,batch=2,lr=.01,
+                 seed=1234,workers=0,device='cpu',topn=2,topn_enabled=enabled,topn_dice_threshold=threshold,
+                 amp=False,smoke=False,random_init=False,max_batches=0,epochs=6,iterations=None)
+            run.train(a)
+            self.assertEqual([e for t,e,p,l in calls if t=='basic'],list(range(1,7)))
+            self.assertEqual([e for t,e,p,l in calls if t=='full'],expected)
+            self.assertTrue(all(p=='test' and l==0 for t,e,p,l in calls if t=='full'))
+            board=json.loads((out/'topn.json').read_text())
+            self.assertEqual([e['epoch'] for e in board],retained)
+            actual={p.name for p in out.glob('*.pth') if p.name!='last.pth'}
+            self.assertEqual(actual,{e['checkpoint'] for e in board})
+            self.assertEqual(json.loads((out/'evaluation_summary.json').read_text())['full_count'],len(expected))
+            if dataset=='Synapse':self.assertTrue((out/'last.pth').exists())
+            if expected:
+                history=[json.loads(l) for l in (out/'topn_history.jsonl').read_text().splitlines()]
+                self.assertEqual([e['epoch'] for e in history],expected)
+                self.assertEqual(len(history),len(expected))
+                for e in board:
+                    q=torch.load(out/e['checkpoint'],map_location='cpu',weights_only=True)
+                    self.assertEqual(q['topn_entry']['full_hd95'],float(e['epoch']))
+                # Explicitly testing the non-best retained checkpoint must work.
+                b=SimpleNamespace(dataset=dataset,checkpoint=str(out/board[-1]['checkpoint']),out=str(root/'eval'),
+                                  device='cpu',phase='test',limit=0,overlay=False)
+                run.test(b);self.assertTrue((Path(b.out)/'test_config.json').is_file())
+            elif board:
+                self.assertEqual(board[0]['checkpoint'],'best.pth')
+            else:
+                self.assertFalse((out/'best.json').exists())
+
+    def test_synapse_online(self):self.exercise('Synapse',1,79,[2,3,5],[5,3])
+    def test_acdc_online(self):self.exercise('ACDC',1,79,[2,3,5],[5,3])
+    def test_disabled(self):self.exercise('ACDC',0,99,[],[5])
+    def test_empty_board(self):self.exercise('Synapse',1,99,[],[])
+
+if __name__=='__main__':unittest.main()

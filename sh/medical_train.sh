@@ -21,7 +21,12 @@ BATCH_SIZE="${BATCH_SIZE:-6}"
 # DataLoader 工作进程数默认8；影响数据读取吞吐和 CPU/RAM 开销，不是 GPU 数量。排查多进程问题可设0。
 NUM_WORKERS="${NUM_WORKERS:-8}"
 # 按验证集 Dice 保留前 N 个 checkpoint，默认3；同分优先较早 epoch。不是测试集排名。
+# 动态榜单开关与容量：1每轮先验证Dice、入榜才完整测试；0仅保存best.pth。
+# TOPN的值保持当前分支默认5。门槛用百分数，例如84.1，不是0.841。
+# 不直接照搬EMCAD的84.10门槛，以免TransUNet全程没有候选；按需显式设置。
+TOPN_ENABLED="${TOPN_ENABLED:-1}"
 TOPN="${TOPN:-5}"
+TOPN_DICE_THRESHOLD="${TOPN_DICE_THRESHOLD:-0.0}"
 # 冒烟开关：0正式训练，1短流程验证。冒烟权重不能用于正式测试或论文指标。
 SMOKE_TEST="${SMOKE_TEST:-0}"
 # 标签语义核验依据，默认空。正式训练要求非空，例如已核验报告路径；字符串非空并不自动证明标签映射正确。
@@ -29,15 +34,15 @@ LABEL_MAP_SOURCE="${LABEL_MAP_SOURCE:-}"
 # 正式训练产物根目录默认项目内 model_pth，与上四级公共预训练权重目录分开；后续按实际超参数逐层拼接。
 OUTPUT_ROOT="${OUTPUT_ROOT:-$PROJECT_DIR/model_pth}"
 # 遍历四个布尔开关，未显式配置的 AUTO_TEST 默认0、SAVE_PNG 默认1、USE_AMP 默认0。
-for flag in "$SMOKE_TEST" "${AUTO_TEST:-0}" "${SAVE_PNG:-1}" "${USE_AMP:-0}"; do
+for flag in "$SMOKE_TEST" "${AUTO_TEST:-0}" "${SAVE_PNG:-1}" "${USE_AMP:-0}" "$TOPN_ENABLED"; do
   # 只允许字符串0或1；否则向 stderr 输出错误并以状态码2退出。|| 表示前面的检查失败才执行错误块。
-  [[ "$flag" == 0 || "$flag" == 1 ]] || { echo 'SMOKE_TEST/AUTO_TEST/SAVE_PNG/USE_AMP must be 0 or 1' >&2; exit 2; }
+  [[ "$flag" == 0 || "$flag" == 1 ]] || { echo 'SMOKE_TEST/AUTO_TEST/SAVE_PNG/USE_AMP/TOPN_ENABLED must be 0 or 1' >&2; exit 2; }
 # 结束开关校验循环。
 done
 # 冒烟实验强制放入项目 smoke_runs，避免污染正式模型权重；即使配置 OUTPUT_ROOT 也会被此分支覆盖。
 if [[ "$SMOKE_TEST" == 1 ]]; then OUTPUT_ROOT="$PROJECT_DIR/smoke_runs"; fi
 # 构造 Bash 参数数组；每个带引号的值独立传给 Python，避免路径空格导致参数拆分。train 是子命令；--dataset 数据集；--data-root 数据根；--pretrained 初始化权重；--size 输入尺寸；--batch 批量；--seed 种子；--workers 加载进程；--topn 保留权重数；--device 设备；--output-root 实验目录根。
-args=(train --dataset "$DATASET_NAME" --data-root "$ROOT_PATH" --pretrained "$PRETRAINED_WEIGHT" --size "$IMG_SIZE" --batch "$BATCH_SIZE" --seed "$SEED" --workers "$NUM_WORKERS" --topn "$TOPN" --device "$DEVICE" --output-root "$OUTPUT_ROOT")
+args=(train --dataset "$DATASET_NAME" --data-root "$ROOT_PATH" --pretrained "$PRETRAINED_WEIGHT" --size "$IMG_SIZE" --batch "$BATCH_SIZE" --seed "$SEED" --workers "$NUM_WORKERS" --topn "$TOPN" --topn-enabled "$TOPN_ENABLED" --topn-dice-threshold "$TOPN_DICE_THRESHOLD" --device "$DEVICE" --output-root "$OUTPUT_ROOT")
 # 只有 Synapse 使用下面的患者级共享 JSON 划分；ACDC 使用数据集已有列表。
 # Synapse: 原作者18例训练、12例评价。Python直接读取公共数据目录中的
 # train.txt 和 test_vol.txt；不再自动生成或要求 synapse_fixed.json。
@@ -76,7 +81,11 @@ printf 'RUN_DIR=%s\n' "$RUN_DIR"; printf '%q ' "$PYTHON_BIN" -m medical.run "${a
 "$PYTHON_BIN" -m medical.run "${args[@]}"
 # AUTO_TEST=1 时才在成功训练后自动执行下一阶段；默认只训练。
 if [[ "${AUTO_TEST:-0}" == 1 ]]; then
-  # 读取当前实验 best.json 中 checkpoint 字段，拼出验证集选定的权重路径；不是按文件修改时间选权重。
+  # 门槛过高可能导致空榜。训练已经成功，不伪造best，不让后续测试报缺文件。
+  if [[ ! -f "$RUN_DIR/best.json" ]]; then
+    echo '[WARNING] No TopN candidate met threshold; automatic best test skipped. Synapse last.pth remains available.' >&2
+    exit 0
+  fi
   CKPT="$("$PYTHON_BIN" -c 'import json,sys; from pathlib import Path; p=Path(sys.argv[1]); print(p/json.loads((p/"best.json").read_text())["checkpoint"])' "$RUN_DIR")"
   # 导出 CKPT，使后续子 shell 的测试脚本可以读取。
   export CKPT

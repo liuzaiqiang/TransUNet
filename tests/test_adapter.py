@@ -103,6 +103,13 @@ class AdapterTests(unittest.TestCase):
                     self.assertEqual([n for n,*_ in run.cases(q['config'],s,'val')],test_cases)
                     self.assertEqual([n for n,*_ in run.cases(q['config'],s,'test')],test_cases)
                     self.assertEqual(fp,q['config']['split_sha256'])
+                self.assertRegex(ckpt.name,r'^epoch_\d+_dice_\d+\.\d+_hd95_(?:\d+\.\d+|NA)\.pth$')
+                board=json.loads((out/'topn.json').read_text())
+                self.assertEqual(len(board),1)
+                self.assertEqual(board[0]['full_evaluation_split'],'smoke_val')
+                self.assertEqual(board[0]['cases'],1)
+                self.assertEqual(json.loads((out/'evaluation_summary.json').read_text())['full_count'],1)
+                self.assertEqual(len((out/'topn_history.jsonl').read_text().splitlines()),1)
                 b=SimpleNamespace(dataset=kind,checkpoint=str(ckpt),out=str(t/f'{kind}_eval'),device='cpu',phase='val',limit=0,overlay=False);run.test(b)
                 # [原始第52行；def test_flow(self):]该语句表达测试的预期约束，判断形状、取值、文件状态或行为是否符合预期。断言通过只证明此次输入及配置下检查的条件成立，不代表所有边界情况或真实GPU环境均已通过。失败应定位实际被测行为和期望值，不应删除断言来获取虚假的绿色结果。这是CPU合成集成测试，用简单替身网络验证数据、损失、评价、检查点与测试控制流程，不能证明真实TransUNet精度或GPU性能。测试临时目录隔离产物，断言旨在捕捉流程回归。阅读时结合测试所使用的数据、参数对象及断言，明确它检验的输入条件和输出证据；若涉及历史安装器，则应以当前分支实际状态为准，不得通过强制回退或覆盖文件来满足已过时的安装条件。原始执行语句保留在下一行；注释不改变当前行为。
                 self.assertTrue((Path(b.out)/'metrics.csv').exists());self.assertTrue(list((Path(b.out)/'predictions').glob('*.npz')))
