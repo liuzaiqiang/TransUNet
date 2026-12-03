@@ -122,3 +122,26 @@ CKPT=/实际实验目录/epoch_247_dice_84.7916_hd95_12.4443.pth SAVE_PNG=1 bash
 ```
 
 **范围限制：** TopN仅限Synapse。`sh/start_train_synapse.sh` 提供三个参数；ACDC入口不设置、不传递，Python层也强制不启用（即使外部传入TopN参数），ACDC仅保留单一best.pth和best.json，无TopN榜单/历史或入榜完整测试。既有实验产物不迁移、不删除。
+
+## 多随机种子连续运行（仅调度层）
+
+参考 EMCAD 的 `sh/run_seed_queue.sh`（49ad12e699e2b0366a2be9d3d490ed4f9c1f3885）。TransUNet 的现有启动器为前台执行且含 exec，故不照搬 EMCAD 的 source/PID 返回方式，而用独立子进程与 wait 等待完整任务退出。只支持现有 Synapse、ACDC；模型结构、数据划分、优化器、训练预算和 TopN 均不变。
+
+```bash
+# 顺序训练三个种子，沿用现有单次启动器配置
+bash sh/run_seed_queue.sh synapse 2222 3407 5678
+# 每个种子训练完成后自动测试对应最佳权重，再运行下一个种子
+AUTO_TEST=1 CUDA_DEVICE=0 bash sh/run_seed_queue.sh acdc 2222 3407 5678
+# 后台执行整个队列；沿用已配置的环境、数据和标签映射依据
+mkdir -p logs
+nohup env AUTO_TEST=1 CUDA_DEVICE=0 bash sh/run_seed_queue.sh synapse 2222 3407 5678 > "logs/queue_launch_$(date +%Y%m%d_%H%M%S).log" 2>&1 < /dev/null &
+# 失败后继续后续种子（最终若有失败仍返回非零）
+CONTINUE_ON_ERROR=1 bash sh/run_seed_queue.sh synapse 2222 3407 5678
+```
+
+- 默认 AUTO_TEST=0，沿用单次训练；AUTO_TEST=1 时等待该种子的训练及自动测试结束。若 Synapse 门槛过高、无入榜权重，原有单次启动器会明确警告并跳过自动测试，队列不改变此策略。
+- 每次启动均使用独立 SEED，其他环境变量（如 BATCH_SIZE、MAX_EPOCHS、BASE_LR、TOPN、LABEL_MAP_SOURCE、CONDA_BASE、CONDA_ENV_PREFIX 等）继承当前配置。Synapse TopN 不作用于 ACDC。CUDA_VISIBLE_DEVICES 优先于 CUDA_DEVICE。
+- 队列默认失败即停，CONTINUE_ON_ERROR=1 才继续。启动前校验全部种子，拒绝重复或超出 NumPy 范围的整数。要求 Linux util-linux 的 setsid；通过独立进程组停止当前任务。
+- 项目 logs/seed_queue_数据集_时间_随机.log 为队列日志；同名 .d/ 存放 queue.pid、active.pid（运行期间）、state.txt、status.tsv、seed_种子.log。状态表记录每个已结束种子的退出码、起止时间、训练目录与控制台日志。原单次训练日志、超参数目录和 checkpoint-local test_results 保持不变。
+- 停止队列用 kill -TERM 队列PID（查看 queue.pid），信号会转发给当前任务进程组。不要用 kill -9 停队列，因为无法执行清理。
+- 默认前台与参考 EMCAD 一致；若需关闭终端继续运行，使用上述 nohup。队列仅保证自身内部串行，不阻止其他独立任务占用同一 GPU。
