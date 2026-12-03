@@ -6,8 +6,8 @@
 set -euo pipefail
 
 # 未设置时使用默认路径。可从启动命令传入其他路径；两项都显式设为空时沿用当前环境。
-CONDA_BASE="${CONDA_BASE-/root/anaconda3}"
-CONDA_ENV_PREFIX="${CONDA_ENV_PREFIX-/root/anaconda3/envs/sld_emcad}"
+CONDA_BASE="${CONDA_BASE-/home/mlf/anaconda3}"
+CONDA_ENV_PREFIX="${CONDA_ENV_PREFIX-/home/mlf/anaconda3/envs/transunet}"
 
 
 # BASH_SOURCE[0] 是当前被 source 的文件位置，不是外层启动器；dirname 取 sh 目录，/.. 回到项目根目录，pwd 输出绝对路径。
