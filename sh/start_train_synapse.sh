@@ -10,5 +10,5 @@ set -euo pipefail
 # 榜满后严格超过末位验证Dice才触发完整评价，同分保留更早的epoch。
 export TOPN_ENABLED="${TOPN_ENABLED:-1}"
 export TOPN="${TOPN:-5}"
-export TOPN_DICE_THRESHOLD="${TOPN_DICE_THRESHOLD:-0.0}"
+export TOPN_DICE_THRESHOLD="${TOPN_DICE_THRESHOLD:-76}"
 exec bash "$(dirname "$0")/medical_train.sh" Synapse
