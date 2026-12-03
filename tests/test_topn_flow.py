@@ -47,6 +47,17 @@ class TopNFlowTests(unittest.TestCase):
             self.assertEqual([e for t,e,p,l in calls if t=='basic'],list(range(1,7)))
             self.assertEqual([e for t,e,p,l in calls if t=='full'],expected)
             self.assertTrue(all(p=='test' and l==0 for t,e,p,l in calls if t=='full'))
+            if dataset=='ACDC':
+                self.assertEqual(expected,[])
+                self.assertFalse(list(out.glob('topn*')))
+                self.assertFalse((out/'evaluation_summary.json').exists())
+                self.assertEqual({p.name for p in out.glob('*.pth')},{'best.pth'})
+                best=json.loads((out/'best.json').read_text())
+                self.assertEqual(best['epoch'],5)
+                q=torch.load(out/'best.pth',map_location='cpu',weights_only=True)
+                self.assertNotIn('topn',q['config'])
+                self.assertNotIn('topn_entry',q)
+                return
             board=json.loads((out/'topn.json').read_text())
             self.assertEqual([e['epoch'] for e in board],retained)
             actual={p.name for p in out.glob('*.pth') if p.name!='last.pth'}
@@ -70,8 +81,8 @@ class TopNFlowTests(unittest.TestCase):
                 self.assertFalse((out/'best.json').exists())
 
     def test_synapse_online(self):self.exercise('Synapse',1,79,[2,3,5],[5,3])
-    def test_acdc_online(self):self.exercise('ACDC',1,79,[2,3,5],[5,3])
-    def test_disabled(self):self.exercise('ACDC',0,99,[],[5])
+    def test_acdc_ignores_topn(self):self.exercise('ACDC',1,79,[],[5])
+    def test_disabled(self):self.exercise('Synapse',0,99,[],[5])
     def test_empty_board(self):self.exercise('Synapse',1,99,[],[])
 
 if __name__=='__main__':unittest.main()

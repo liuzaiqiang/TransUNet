@@ -146,7 +146,7 @@ def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_strid
     r['evaluation_protocol']=c.get('synapse_protocol') or ('legacy_patient_split' if c['dataset']=='Synapse' else 'acdc_independent_validation')
     r['selection']=c.get('selection')
     r['independent_test_set']=c.get('synapse_protocol')!='original_18_12'
-    r['test_monitoring_enabled']=bool(c.get('topn_enabled',0) and not c.get('smoke',False))
+    r['test_monitoring_enabled']=bool(c['dataset']=='Synapse' and c.get('topn_enabled',0) and not c.get('smoke',False))
     # [原始第71行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     r['assd_definition']='mean of two directed surface-distance means'
     if details:r['case_class_metrics']=rows
@@ -188,9 +188,11 @@ def record_candidate(out,entry,metrics):
     append_csv(out/'topn_history.csv',entry)
 
 def train(a):
-    topn_enabled=getattr(a,'topn_enabled',1)
-    threshold=getattr(a,'topn_dice_threshold',0.0)
-    validate_config(topn_enabled,a.topn,threshold)
+    # TopN仅限Synapse。ACDC即使收到外部TopN参数，也不启用。
+    is_synapse=a.dataset=='Synapse'
+    topn_enabled=getattr(a,'topn_enabled',1) if is_synapse else 0
+    threshold=getattr(a,'topn_dice_threshold',0.0) if is_synapse else 0.0
+    if is_synapse:validate_config(topn_enabled,a.topn,threshold)
     # [原始第80行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     lr,budget_kind,budget_value=training_spec(a)
     # [原始第81行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
@@ -220,14 +222,13 @@ def train(a):
     # [原始第92行；def train(a):]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。权重转换必须核对来源键名、张量形状和排列；JAX卷积核常为HWIO而PyTorch为OIHW，线性核可能需要转置。官方初始化文件不能当成已经学会医学分割的完整模型。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     if not a.random_init and not pre.is_file():raise FileNotFoundError(f'Official pretrained weights required: {pre}')
     # [原始第93行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。权重转换必须核对来源键名、张量形状和排列；JAX卷积核常为HWIO而PyTorch为OIHW，线性核可能需要转置。官方初始化文件不能当成已经学会医学分割的完整模型。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-    c=dict(dataset=a.dataset,data_root=str(root),split=str(Path(a.split).resolve()) if a.split else None,val_volume_dir=str(Path(a.val_volume_dir).resolve()) if a.val_volume_dir else None,raw_img_dir=str(Path(a.raw_img_dir or root/'Abdomen/RawData/TrainSet/img').resolve()),label_map_source=a.label_map_source,size=a.size,classes=9 if a.dataset=='Synapse' else 4,model='R50-ViT-B_16',n_skip=3,patch=16,seed=a.seed,batch=a.batch,lr=lr,workers=a.workers,amp=a.amp,smoke=a.smoke,topn=a.topn,git=gitsha(),torch=str(torch.__version__),optimizer='SGD',momentum=.9,weight_decay=.0001,loss='0.5 CE + 0.5 original squared Dice including background',scheduler='original polynomial power 0.9 after optimizer update',selection='validation Dice only; earliest epoch wins ties',device=str(d),pretrained=str(pre) if not a.random_init else None)
+    c=dict(dataset=a.dataset,data_root=str(root),split=str(Path(a.split).resolve()) if a.split else None,val_volume_dir=str(Path(a.val_volume_dir).resolve()) if a.val_volume_dir else None,raw_img_dir=str(Path(a.raw_img_dir or root/'Abdomen/RawData/TrainSet/img').resolve()),label_map_source=a.label_map_source,size=a.size,classes=9 if a.dataset=='Synapse' else 4,model='R50-ViT-B_16',n_skip=3,patch=16,seed=a.seed,batch=a.batch,lr=lr,workers=a.workers,amp=a.amp,smoke=a.smoke,git=gitsha(),torch=str(torch.__version__),optimizer='SGD',momentum=.9,weight_decay=.0001,loss='0.5 CE + 0.5 original squared Dice including background',scheduler='original polynomial power 0.9 after optimizer update',selection='validation Dice only; earliest epoch wins ties',device=str(d),pretrained=str(pre) if not a.random_init else None)
     # [原始第94行；def train(a):]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-    c['topn_enabled']=topn_enabled;c['topn_dice_threshold']=threshold
-    c['topn_full_evaluation']='shared_test_vol' if a.dataset=='Synapse' else 'test'
-    c['topn_rank_metric']='validation_dice'
-    c['full_evaluation_metrics_used_for_ranking']=False
-    c['rank_and_full_evaluation_share_cases']=a.dataset=='Synapse'
-    if min(a.batch,a.topn,a.size)<1 or a.workers<0 or c['lr']<=0:raise ValueError('Invalid arguments')
+    if is_synapse:
+        c.update(topn=a.topn,topn_enabled=topn_enabled,topn_dice_threshold=threshold,
+                 topn_full_evaluation='shared_test_vol',topn_rank_metric='validation_dice',
+                 full_evaluation_metrics_used_for_ranking=False,rank_and_full_evaluation_share_cases=True)
+    if min(a.batch,a.size)<1 or a.workers<0 or c['lr']<=0:raise ValueError('Invalid arguments')
     # [原始第95行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     if a.dataset=='Synapse':
         c['synapse_protocol']='original_18_12'
@@ -269,7 +270,8 @@ def train(a):
     # [原始第111行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     it=0;epoch=0;board=[];hist=[]
     basic_seconds=full_seconds=0.0;full_count=0
-    publish_topn(out,c,board)
+    best_score=float('-inf')
+    if is_synapse:publish_topn(out,c,board)
     # [原始第112行；def train(a):]这是一处循环控制，冒号后的缩进块会按迭代对象或条件重复执行。循环变量的取值决定每次处理的是哪个层、类别、病例或批次；应检查边界、顺序和累计状态，不能误认为整个循环只执行一次。若内部有参数更新或文件写入，要以实际迭代次数估算其开销。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     while it<budget:
         # [原始第113行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
@@ -314,7 +316,23 @@ def train(a):
         elapsed_basic=time.perf_counter()-t_basic;basic_seconds+=elapsed_basic
         score=v['dice']
         if score is None or not np.isfinite(score):raise RuntimeError('Undefined/nonfinite validation Dice')
-        selection_split='shared_test_vol' if a.dataset=='Synapse' else 'val'
+        # ACDC只根据独立验证Dice保存单一best.pth。此分支提前结束本轮，
+        # 不执行TopN判断、完整测试、榜单写入或淘汰机制。
+        if not is_synapse:
+            row=dict(epoch=epoch,iteration=it,train_samples=n,loss=float(sums[0]/n),ce=float(sums[1]/n),
+                     dice_loss=float(sums[2]/n),val_dice=score,val_iou=v['iou'],
+                     elapsed_s=time.perf_counter()-t,peak_allocated_bytes=torch.cuda.max_memory_allocated(d) if d.type=='cuda' else None)
+            if score>best_score:
+                best_score=score
+                atomic_save(dict(model=m.state_dict(),config=c,epoch=epoch,iteration=it,val_dice=score),out/'best.pth')
+                dump(out/'best.json',dict(checkpoint='best.pth',selection_split='val',epoch=epoch,val_dice=score))
+                logging.info('ACDC_BEST epoch=%d val_dice=%.8f',epoch,score)
+            hist.append(row);dump(out/'history.json',hist)
+            with (out/'history.csv').open('w',newline='') as f:
+                w=csv.DictWriter(f,fieldnames=list(row));w.writeheader();w.writerows(hist)
+            logging.info('epoch=%s best_dice=%.8f',row,best_score)
+            continue
+        selection_split='shared_test_vol'
         admitted=should_enter(score,board,a.topn,threshold) if topn_enabled else (not board or score>board[0]['rank_dice'])
         row=dict(epoch=epoch,iteration=it,train_samples=n,loss=float(sums[0]/n),ce=float(sums[1]/n),
                  dice_loss=float(sums[2]/n),val_dice=score,val_iou=v['iou'],
@@ -326,12 +344,11 @@ def train(a):
                      epoch,score,threshold,len(board),a.topn,admitted)
         if admitted:
             if topn_enabled:
-                # 第二阶段：只对入榜候选重新完整推理。ACDC用测试集，
-                # Synapse用原12例共享评价集；冒烟仅验证一个病例。
+                # 第二阶段：只对Synapse入榜候选重新完整推理原12例。
+                # 冒烟仅验证一个病例；ACDC不会进入此分支。
                 # 绝不以完整测试指标改变榜单顺序或决定是否入榜。
                 phase='val' if a.smoke else 'test'
-                full_split=('smoke_val' if a.smoke else
-                            'shared_test_vol' if a.dataset=='Synapse' else 'test')
+                full_split='smoke_val' if a.smoke else 'shared_test_vol'
                 logging.info('TOPN_FULL_START epoch=%d split=%s',epoch,full_split)
                 t_full=time.perf_counter()
                 full=evaluate(m,c,s,d,phase,limit=1 if a.smoke else 0,surface=True,details=True)
@@ -371,6 +388,10 @@ def train(a):
             final_path=out/'last.pth'
             atomic_save(dict(model=m.state_dict(),config=c,epoch=epoch,iteration=it,val_dice=score),final_path)
             dump(out/'last.json',dict(checkpoint=final_path.name,selection='fixed_training_budget',epoch=epoch,iteration=it))
+    if not is_synapse:
+        logging.info('finished best=%s',out/'best.pth')
+        print('BEST_CHECKPOINT='+str(out/'best.pth'),flush=True)
+        return
     dump(out/'evaluation_summary.json',dict(epochs=epoch,basic_seconds=basic_seconds,
          full_count=full_count,full_seconds=full_seconds,retained=len(board)))
     if board:
@@ -399,7 +420,7 @@ def test(a):
         # 允许对任一仍在榜单的权重进行独立制图/复测，不限榜首。
         allowed=set()
         if (path.parent/'best.json').is_file():allowed.add(json.loads((path.parent/'best.json').read_text())['checkpoint'])
-        if (path.parent/'topn.json').is_file():allowed.update(e['checkpoint'] for e in json.loads((path.parent/'topn.json').read_text()))
+        if c['dataset']=='Synapse' and (path.parent/'topn.json').is_file():allowed.update(e['checkpoint'] for e in json.loads((path.parent/'topn.json').read_text()))
         if c.get('synapse_protocol')=='original_18_12' and (path.parent/'last.json').is_file():
             allowed.add(json.loads((path.parent/'last.json').read_text())['checkpoint'])
         if path.name not in allowed:raise ValueError('Test requires a retained TopN/best or fixed-budget last checkpoint')

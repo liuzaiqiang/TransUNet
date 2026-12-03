@@ -48,7 +48,7 @@ CKPT=/实际验证best权重.pth SAVE_PNG=0 bash sh/start_test_acdc.sh
 ```
 
 ## 4. 输出和统计
-项目 logs/ 集中保存带核心超参数的训练日志；model_pth/<dataset>/model_.../img_.../batch_.../iters_...或epochs_.../lr_.../seed_.../amp_.../<run_id>/ 存 config.json、pretrain_audit.json、history.csv、history.json、topn.json、best.json 及 TopN 权重；默认在所选 checkpoint 的父目录 test_results/<phase_run_id>/ 保存指标、test_config.json、日志和 predictions/。smoke_runs 独立。`python -m medical.profile --dataset Synapse`（或ACDC）输出THOP估计，注意漏计和单位。实际模型参数量、显存、训练速度均需服务器实测。
+项目 logs/ 集中保存带核心超参数的训练日志；model_pth/<dataset>/model_.../img_.../batch_.../iters_...或epochs_.../lr_.../seed_.../amp_.../<run_id>/ 存 config.json、pretrain_audit.json、history.csv、history.json、topn.json、best.json 及 Synapse TopN 权重（ACDC仅best.pth和best.json，无榜单）；默认在所选 checkpoint 的父目录 test_results/<phase_run_id>/ 保存指标、test_config.json、日志和 predictions/。smoke_runs 独立。`python -m medical.profile --dataset Synapse`（或ACDC）输出THOP估计，注意漏计和单位。实际模型参数量、显存、训练速度均需服务器实测。
 
 ```bash
 python -m medical.compare --dataset Synapse --sample case0008:20 --model TransUNet=/实际测试predictions --model EMCAD=/实际EMCAD预测目录 --out comparison.pdf
@@ -106,17 +106,19 @@ model_pth/Synapse/model_R50-ViT-B_16/img_224/batch_6/iters_14000/lr_0.0025/seed_
 ACDC 默认 iters_20000；明确设置 MAX_EPOCHS 时用 epochs_N，真实总迭代数也记录在 config.json。自动缩放后的实际初始学习率而非未生效的环境变量写入路径；显式 BASE_LR 优先。AMP=0/1 分目录；冒烟使用 smoke_runs 和 smoke_iters_N。每次唯一时间戳加随机后缀，训练目录由 Python 以 exist_ok=False 创建，不覆盖旧结果。训练日志在 logs/train_...log；测试日志在 checkpoint 对应测试目录。训练与测试配置记录实际 run_dir 和 log_file。其余参数与数据划分指纹仍记录 config.json。
 正式 shell 和直接 python -m medical.run train 共用命名函数，后者不再必须传 --out；--out 仍可明确覆盖完整目录（此时由调用方负责命名）。测试默认就近保存，支持 OUTPUT_ROOT（单独测试）、TEST_OUTPUT_ROOT（正式 AUTO_TEST）或 Python --out/--output-root 显式覆盖；历史 checkpoint 仍能按 CKPT 或 TRAIN_RUN_DIR 测试，不移动旧文件。旧 train.py/test.py 是独立作者协议，保留原有平铺路径与匹配规则，不参与本次正式入口的层级改造。目录改造不改变网络、训练预算或学习率；当前Synapse已恢复18/12两集合协议。
 
-## 动态 TopN（当前版本，以此节为准）
+## Synapse 专用动态 TopN（当前版本，以此节为准）
 参照 EMCAD_20261117/261129_DySampledtscy_PointRendkndxh @49ad12e699e2b0366a2be9d3d490ed4f9c1f3885 的 trainer.py、utils/synapse_candidate_selection.py、sh/start_train_synapse.sh。
 - TOPN_ENABLED=1（默认）启用；TOPN=5（保持当前分支默认），TOPN_DICE_THRESHOLD=0.0（百分数，避免直接照搬EMCAD的84.10导致空榜）。例如 TOPN=6 TOPN_DICE_THRESHOLD=84.10。未满N时达到门槛即入榜；满N后还须严格超过当前末位验证Dice；同分优先早期轮次，排名使用未舍入的小数。
-- Synapse每轮在原12例test_vol计算基础Dice；只有入榜轮次再完整推理12例并计算Dice、HD95、IoU、ASSD。ACDC独立valid排名，入榜才完整推理test；不使用test指标排名、决定是否保留权重。ACDC是此处扩展，参考EMCAD的ACDC没有动态榜单。
-- 文件名 epoch_247_dice_84.7916_hd95_12.4443.pth（示意，非实际指标）；Dice为完整评价百分数，HD95为网格单位（并非mm），未定义则NA且记录有效数量。ACDC文件名是test指标而非val指标；榜单始终按val Dice排序。使用原有medical.metrics口径，不复制EMCAD历史空掩膜错误。
+- Synapse每轮在原12例test_vol计算基础Dice；只有入榜轮次再完整推理12例并计算Dice、HD95、IoU、ASSD。ACDC不启用TopN；独立valid选单一best.pth，训练期间不触发test，不生成任何TopN文件。
+- 文件名 epoch_247_dice_84.7916_hd95_12.4443.pth（示意，非实际指标）；Dice为完整评价百分数，HD95为网格单位（并非mm），未定义则NA且记录有效数量。榜单始终按基础验证Dice排序。使用原有medical.metrics口径，不复制EMCAD历史空掩膜错误。
 - topn.json / topn_manifest.json 当前榜单；topn_history.csv 和 topn_history.jsonl 保存全部历史入榜轮次（包括已出榜），JSONL含病例/器官明细；evaluation_timing.csv / evaluation_summary.json 记录两阶段耗时；history.csv每轮包含验证与是否入榜、完整指标（未入榜为空）。先保存权重和原子发布榜单，再删除被挤出的权重。Synapse last.pth 独立于榜单保留。
 - TOPN_ENABLED=0：不触发额外完整推理，严格刷新验证Dice才覆盖best.pth。门槛仅作用于启用榜单时。没有满足门槛的轮次则榜单为空，无best.json；AUTO_TEST自动跳过，Synapse可显式评价last.pth。正式评价时CKPT可指向榜内任意保留权重；TRAIN_RUN_DIR仍取榜首。冒烟权重禁止正式测试。
 - 入榜测试仅计算全量指标与日志，不自动保存所有PNG（与参考EMCAD一致）；需要制图时使用已有测试入口和SAVE_PNG=1。AUTO_TEST仍在训练结束后评价榜首并按需制图。
-- Synapse的12例同时用于排名和评价，不能称为独立测试；ACDC虽然不按test指标排名，但训练期间反复观察test结果仍会带来人工调参偏差，论文需公开协议并避免用test结果决定下一次训练。
+- Synapse的12例同时用于排名和评价，不能称为独立测试；论文需公开协议。ACDC训练期间不访问test，训练结束后可按AUTO_TEST设置测试best。
 ```bash
 TOPN_ENABLED=1 TOPN=6 TOPN_DICE_THRESHOLD=0 AUTO_TEST=1 bash sh/start_train_synapse.sh
-TOPN_ENABLED=1 TOPN=6 TOPN_DICE_THRESHOLD=0 AUTO_TEST=1 bash sh/start_train_acdc.sh
+AUTO_TEST=1 bash sh/start_train_acdc.sh # 无TopN，训练完仅测试best
 CKPT=/实际实验目录/epoch_247_dice_84.7916_hd95_12.4443.pth SAVE_PNG=1 bash sh/start_test_synapse.sh
 ```
+
+**范围限制：** TopN仅限Synapse。`sh/start_train_synapse.sh` 提供三个参数；ACDC入口不设置、不传递，Python层也强制不启用（即使外部传入TopN参数），ACDC仅保留单一best.pth和best.json，无TopN榜单/历史或入榜完整测试。既有实验产物不迁移、不删除。
