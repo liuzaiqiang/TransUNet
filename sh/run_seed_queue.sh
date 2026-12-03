@@ -78,6 +78,7 @@ stop_queue() {
     kill -TERM -- "-$ACTIVE_PID" 2>/dev/null || kill -TERM "$ACTIVE_PID" 2>/dev/null || true
     wait "$ACTIVE_PID" 2>/dev/null || true
     record_status INTERRUPTED "$rc"
+    rm -f "$QUEUE_DIR/active.pid"
   fi
   printf 'INTERRUPTED\n' > "$QUEUE_DIR/state.txt"
   exit "$rc"
@@ -94,9 +95,9 @@ for seed in "${SEEDS[@]}"; do
   ACTIVE_LOG="$QUEUE_DIR/seed_${seed}.log"
   log "[QUEUE] START seed=$seed console=$ACTIVE_LOG"
   # 环境变量仅覆盖 seed；同队列的其他超参数继承同一配置。
-  # 现有启动器为前台模式，包含可选 AUTO_TEST；wait 获取整个启动器的实际退出码。
+  # 单次启动器默认后台；队列强制同步，含可选AUTO_TEST，wait获取完整任务退出码。
   # 不通过 ps/kill -0 轮询 PID，不会误把启动器返回当成训练完成。
-  SEED="$seed" setsid bash "$LAUNCHER" > "$ACTIVE_LOG" 2>&1 < /dev/null &
+  TRANSUNET_FOREGROUND=1 SEED="$seed" setsid bash "$LAUNCHER" > "$ACTIVE_LOG" 2>&1 < /dev/null &
   ACTIVE_PID=$!
   printf '%s\n' "$ACTIVE_PID" > "$QUEUE_DIR/active.pid"
   log "[QUEUE] WAIT seed=$seed PID=$ACTIVE_PID"

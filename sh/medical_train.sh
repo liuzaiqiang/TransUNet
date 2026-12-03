@@ -4,6 +4,11 @@
 # 示例：MAX_ITERATIONS=14000 BATCH_SIZE=6 BASE_LR=0.0025 AUTO_TEST=1 bash sh/start_train_synapse.sh
 # 启用 Bash 严格模式，尽早暴露失败、未定义变量和管道错误。
 set -euo pipefail
+# 单次任务默认后台；队列及自动测试显式走同步路径。
+if [[ "${TRANSUNET_FOREGROUND:-0}" != 1 ]]; then
+  exec bash "$(dirname "${BASH_SOURCE[0]}")/medical_job.sh" train "$@"
+fi
+export PYTHONUNBUFFERED=1
 # 加载公共环境脚本；source 在当前 shell 中执行，因此 PROJECT_DIR、SHARED_ROOT、PYTHON_BIN 等变量可以直接使用。
 source "$(dirname "${BASH_SOURCE[0]}")/medical_common.sh"
 # $1 是第一个位置参数，由四个专用入口中的训练入口传入 Synapse 或 ACDC。
@@ -77,7 +82,7 @@ RUN_DIR="$("$PYTHON_BIN" -m medical.run "${args[@]}" --print-run-dir)"
 args+=(--out "$RUN_DIR")
 # 打印 RUN_DIR 和可复查的完整启动命令；printf %q 对参数进行 Bash 转义，便于检查空格等特殊字符。
 printf 'RUN_DIR=%s\n' "$RUN_DIR"; printf '%q ' "$PYTHON_BIN" -m medical.run "${args[@]}"; printf '\n'
-# 前台执行训练；数组展开保留参数边界。训练失败时严格模式阻止继续自动测试。此处没有 nohup 或后台 &。
+# 后台监督进程或队列内部同步执行训练；数组展开保留参数边界。训练失败时严格模式阻止继续自动测试。
 "$PYTHON_BIN" -m medical.run "${args[@]}"
 # AUTO_TEST=1 时才在成功训练后自动执行下一阶段；默认只训练。
 if [[ "${AUTO_TEST:-0}" == 1 ]]; then
@@ -106,6 +111,6 @@ if [[ "${AUTO_TEST:-0}" == 1 ]]; then
   # 导出 SAVE_PNG，默认1；设0仍保留无损预测及指标，只关闭 PNG 绘图。
   export SAVE_PNG="${SAVE_PNG:-1}"
   # 调用公共测试脚本并传递数据集；仅对该子命令设置 OUTPUT_ROOT，空值意味着使用 checkpoint 同级 test_results。
-  OUTPUT_ROOT="$TEST_ROOT" bash "$PROJECT_DIR/sh/medical_test.sh" "$DATASET_NAME"
+  TRANSUNET_FOREGROUND=1 OUTPUT_ROOT="$TEST_ROOT" bash "$PROJECT_DIR/sh/medical_test.sh" "$DATASET_NAME"
 # 结束自动测试分支。
 fi

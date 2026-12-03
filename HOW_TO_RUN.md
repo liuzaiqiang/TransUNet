@@ -53,7 +53,7 @@ CKPT=/实际验证best权重.pth SAVE_PNG=0 bash sh/start_test_acdc.sh
 ```bash
 python -m medical.compare --dataset Synapse --sample case0008:20 --model TransUNet=/实际测试predictions --model EMCAD=/实际EMCAD预测目录 --out comparison.pdf
 ```
-支持多个--sample与--model。要求各模型有匹配的原图、GT及预测；EMCAD NIfTI读取需要SimpleITK；此前U-Net NPZ如果没有image键，需要重新导出原图证据后才可比较。对比工具未联调。测试默认 SAVE_PNG=1，同时保存无损体和 PNG；设置 SAVE_PNG=0 只保存无损体。可用 PNG_STRIDE=5 或 MAX_PNG_SLICES=3 仅控制制图数量，不改变测试评价范围。未支持完整断点续训、自动后台PID、真实spacing、NIfTI写入、概率图、切片级指标和批量汇总工具。测试summary中的距离是网格单位，不可直接作为毫米。若使用其他模型旧评价规则，须统一重评。
+支持多个--sample与--model。要求各模型有匹配的原图、GT及预测；EMCAD NIfTI读取需要SimpleITK；此前U-Net NPZ如果没有image键，需要重新导出原图证据后才可比较。对比工具未联调。测试默认 SAVE_PNG=1，同时保存无损体和 PNG；设置 SAVE_PNG=0 只保存无损体。可用 PNG_STRIDE=5 或 MAX_PNG_SLICES=3 仅控制制图数量，不改变测试评价范围。未支持完整断点续训、真实spacing、NIfTI写入、概率图、切片级指标和批量汇总工具。测试summary中的距离是网格单位，不可直接作为毫米。若使用其他模型旧评价规则，须统一重评。
 
 ## 5. 快速部署（当前远程分支优先）
 先激活已工作的 CUDA PyTorch 环境（建议 PyTorch 2.x，避免覆盖 EMCAD 的依赖），按缺失项安装 requirements-medical.txt，染色库固定为 EMCAD 的 0.3.4。
@@ -125,7 +125,7 @@ CKPT=/实际实验目录/epoch_247_dice_84.7916_hd95_12.4443.pth SAVE_PNG=1 bash
 
 ## 多随机种子连续运行（仅调度层）
 
-参考 EMCAD 的 `sh/run_seed_queue.sh`（49ad12e699e2b0366a2be9d3d490ed4f9c1f3885）。TransUNet 的现有启动器为前台执行且含 exec，故不照搬 EMCAD 的 source/PID 返回方式，而用独立子进程与 wait 等待完整任务退出。只支持现有 Synapse、ACDC；模型结构、数据划分、优化器、训练预算和 TopN 均不变。
+参考 EMCAD 的 `sh/run_seed_queue.sh`（49ad12e699e2b0366a2be9d3d490ed4f9c1f3885）。TransUNet 的单次启动器默认后台执行；队列内部显式设置 TRANSUNET_FOREGROUND=1 并用独立子进程与 wait 等待完整任务退出（包括 AUTO_TEST），不使用 source 或轮询 PID。只支持现有 Synapse、ACDC；模型结构、数据划分、优化器、训练预算和 TopN 均不变。
 
 ```bash
 # 顺序训练三个种子，沿用现有单次启动器配置
@@ -145,3 +145,26 @@ CONTINUE_ON_ERROR=1 bash sh/run_seed_queue.sh synapse 2222 3407 5678
 - 项目 logs/seed_queue_数据集_时间_随机.log 为队列日志；同名 .d/ 存放 queue.pid、active.pid（运行期间）、state.txt、status.tsv、seed_种子.log。状态表记录每个已结束种子的退出码、起止时间、训练目录与控制台日志。原单次训练日志、超参数目录和 checkpoint-local test_results 保持不变。
 - 停止队列用 kill -TERM 队列PID（查看 queue.pid），信号会转发给当前任务进程组。不要用 kill -9 停队列，因为无法执行清理。
 - 默认前台与参考 EMCAD 一致；若需关闭终端继续运行，使用上述 nohup。队列仅保证自身内部串行，不阻止其他独立任务占用同一 GPU。
+
+## 单次任务后台运行（当前版本，以此节为准）
+
+四个 `sh/start_train_*.sh`、`sh/start_test_*.sh` 默认通过 nohup + setsid 后台启动；父进程不执行 Conda 激活或 PyTorch 导入，打印 PID、PID_FILE、LOG_FILE、STATUS_FILE、JOB_DIR 后立即返回。实际依赖预检和训练/测试在后台完成。PID 是整个任务的监督进程，训练及可选自动测试共享其进程组。启动成功不代表计算成功。
+
+```bash
+bash sh/start_train_synapse.sh
+AUTO_TEST=1 bash sh/start_train_acdc.sh
+CKPT=/实际权重路径.pth bash sh/start_test_synapse.sh
+TRAIN_RUN_DIR=/实际实验目录 bash sh/start_test_acdc.sh
+# 查看返回的 LOG_FILE / STATUS_FILE，以下以实际返回路径替换
+tail -F /实际JOB_DIR/console.log
+cat /实际JOB_DIR/state.txt
+cat /实际JOB_DIR/exit_code.txt
+# 仅在任务运行中停止整个任务（不要使用 kill -9）
+kill -TERM "$(cat /实际JOB_DIR/job.pid)"
+# 调试需要前台时显式指定
+TRANSUNET_FOREGROUND=1 bash sh/start_train_synapse.sh
+```
+
+每次单次运行有独立的 logs/launch_train_Synapse_时间_随机.d/ 或 logs/launch_test_ACDC_时间_随机.d/（实际数据集名和任务类型对应）。其中 console.log 捕获完整控制台日志和初始化错误，job.pid 是监督进程PID，child.pid 为执行子进程PID，state.txt 为 STARTED/RUNNING/SUCCESS/FAILED/INTERRUPTED，exit_code.txt 在任务结束时记录实际退出码。PID文件是历史记录，结束后不要直接据此终止进程。Python 原有 logs/train_*.log、权重目录、test_results/<run_id>/test.log 不变；实际 RUN_DIR 由原流程生成后打印到 console.log。无需提前创建模型输出目录。
+
+多种子队列默认仍在前台（可用外部 nohup 整体后台运行），内部强制 TRANSUNET_FOREGROUND=1，确保 wait 等待当前训练及其可选自动测试结束；AUTO_TEST=0 保持原默认值，AUTO_TEST=1 时每个种子训练成功后自动测试，再启动下一个。测试失败与训练失败均按 CONTINUE_ON_ERROR 策略处理；Synapse 无入榜权重时沿用原逻辑跳过自动测试。队列自身不限制其他独立启动的队列或单次任务占用同一GPU。无需重新安装虚拟环境。
