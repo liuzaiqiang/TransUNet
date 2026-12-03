@@ -37,15 +37,12 @@ done
 # 同时支持 EMCAD 的 CUDA_DEVICE 和现有 CUDA_VISIBLE_DEVICES；不覆盖用户明确指定的后者。
 export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-${CUDA_DEVICE:-0}}"
 export AUTO_TEST PYTHONUNBUFFERED=1
-# NumPy seed 取值为0~2^32-1。先验证全部参数；禁止重复 seed，避免误把重复实验计入统计。
-declare -A SEEN=()
+# NumPy seed 取值为0~2^32-1。允许重复 seed，按给定顺序逐次执行。
 SEEDS=()
 for raw in "$@"; do
   [[ "$raw" =~ ^[0-9]{1,10}$ ]] || { echo "[ERROR] 非法 seed: $raw" >&2; exit 2; }
   seed=$((10#$raw))
   (( seed <= 4294967295 )) || { echo "[ERROR] seed 超出 NumPy 范围: $raw" >&2; exit 2; }
-  [[ ! ${SEEN[$seed]+exists} ]] || { echo "[ERROR] 重复 seed: $seed" >&2; exit 2; }
-  SEEN[$seed]=1
   SEEDS+=("$seed")
 done
 
@@ -95,8 +92,13 @@ log "[QUEUE] RUN_PURPOSE=${RUN_PURPOSE:-未填写}"
 log "[QUEUE] LOG=$QUEUE_LOG STATUS=$STATUS_FILE"
 for seed in "${SEEDS[@]}"; do
   ACTIVE_SEED="$seed"
+  # 每次启动时取秒级时间戳。仅在极短任务同秒重名时等待下一秒，避免覆盖。
+  ACTIVE_LOG="$QUEUE_DIR/seed_${seed}_$(date +%Y%m%d_%H%M%S).log"
+  while [[ -e "$ACTIVE_LOG" ]]; do
+    sleep 1
+    ACTIVE_LOG="$QUEUE_DIR/seed_${seed}_$(date +%Y%m%d_%H%M%S).log"
+  done
   ACTIVE_START="$(date '+%F %T')"
-  ACTIVE_LOG="$QUEUE_DIR/seed_${seed}.log"
   log "[QUEUE] START seed=$seed console=$ACTIVE_LOG"
   # 环境变量仅覆盖 seed；同队列的其他超参数继承同一配置。
   # 单次启动器默认后台；队列强制同步，含可选AUTO_TEST，wait获取完整任务退出码。

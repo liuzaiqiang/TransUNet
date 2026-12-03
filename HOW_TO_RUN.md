@@ -141,8 +141,8 @@ CONTINUE_ON_ERROR=1 bash sh/run_seed_queue.sh synapse 2222 3407 5678
 
 - 默认 AUTO_TEST=0；仅ACDC可设AUTO_TEST=1，等待该种子的训练及自动测试结束。Synapse始终只等待训练（含入榜完整评价），旧命令即使传AUTO_TEST=1也不触发训练后测试。若Synapse门槛过高则可能空榜，SAVE_LAST=1可保留最后一轮，默认0不保存。
 - 每次启动均使用独立 SEED，其他环境变量（如 BATCH_SIZE、MAX_EPOCHS、BASE_LR、TOPN、LABEL_MAP_SOURCE、CONDA_BASE、CONDA_ENV_PREFIX 等）继承当前配置。Synapse TopN 不作用于 ACDC。CUDA_VISIBLE_DEVICES 优先于 CUDA_DEVICE。
-- 队列默认失败即停，CONTINUE_ON_ERROR=1 才继续。启动前校验全部种子，拒绝重复或超出 NumPy 范围的整数。要求 Linux util-linux 的 setsid；通过独立进程组停止当前任务。
-- 项目 logs/seed_queue_数据集_时间_随机.log 为队列日志；同名 .d/ 存放 queue.pid、active.pid（运行期间）、state.txt、status.tsv、seed_种子.log。状态表记录每个已结束种子的退出码、起止时间、训练目录与控制台日志。原单次训练日志、超参数目录和 checkpoint-local test_results 保持不变。
+- 队列默认失败即停，CONTINUE_ON_ERROR=1 才继续。启动前校验全部种子的整数格式和 NumPy 取值范围，允许重复种子（如 2222 2222 3407），不去重，逐次独立训练。要求 Linux util-linux 的 setsid；通过独立进程组停止当前任务。
+- 项目 logs/seed_queue_数据集_时间_随机.log 为队列日志；同名 .d/ 存放 queue.pid、active.pid（运行期间）、state.txt、status.tsv、seed_种子_年月日_时分秒.log（每次实际启动时取秒级时间戳；仅在同秒重名时等待下一秒，不覆盖）。状态表按执行顺序记录每次任务的退出码、起止时间、训练目录与控制台日志。原单次训练日志、超参数目录和 checkpoint-local test_results 保持不变。
 - 停止队列用 kill -TERM 队列PID（查看 queue.pid），信号会转发给当前任务进程组。不要用 kill -9 停队列，因为无法执行清理。
 - 默认前台与参考 EMCAD 一致；若需关闭终端继续运行，使用上述 nohup。队列仅保证自身内部串行，不阻止其他独立任务占用同一 GPU。
 
