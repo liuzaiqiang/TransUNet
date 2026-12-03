@@ -61,12 +61,11 @@ if [[ "$DATASET_NAME" == Synapse ]]; then
   echo "[CONFIG] SAVE_LAST=$SAVE_LAST"
   echo '[PROTOCOL] Synapse: original 18 train / 12 shared validation and evaluation cases; no independent third split'
 fi
-# 标签核验依据非空才传入 Python；冒烟允许省略，正式训练由 Python 检查。
 # BASE_LR 非空才传 --lr；否则使用 Python 自动缩放值，例如 batch6 对应0.0025。显式值优先。
 [[ -z "${BASE_LR:-}" ]] || args+=(--lr "$BASE_LR")
 # MAX_EPOCHS 非空才传 --epochs；epoch 表示遍历一次训练集，实际迭代预算为轮数乘 DataLoader 长度。
 [[ -z "${MAX_EPOCHS:-}" ]] || args+=(--epochs "$MAX_EPOCHS")
-# MAX_ITERATIONS 非空才传 --iterations；一次迭代对应一个 batch 的优化步骤。与 MAX_EPOCHS 互斥；两者都不设时 Synapse14000、ACDC20000。
+# MAX_ITERATIONS 非空才传 --iterations；与 MAX_EPOCHS 互斥。专用入口默认150轮；直接调用本公共脚本且两者都不设时仍为Synapse14000、ACDC20000。
 [[ -z "${MAX_ITERATIONS:-}" ]] || args+=(--iterations "$MAX_ITERATIONS")
 # USE_AMP=1 才追加 --amp，启用 CUDA 自动混合精度；默认关闭。不是改变网络结构。
 [[ "${USE_AMP:-0}" != 1 ]] || args+=(--amp)

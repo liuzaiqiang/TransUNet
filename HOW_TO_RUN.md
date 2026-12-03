@@ -100,7 +100,7 @@ model_pth/Synapse/model_R50-ViT-B_16/img_224/batch_6/iters_14000/lr_0.0025/seed_
     summary.json
     predictions/
 ```
-ACDC 默认 iters_20000；明确设置 MAX_EPOCHS 时用 epochs_N，真实总迭代数也记录在 config.json。自动缩放后的实际初始学习率而非未生效的环境变量写入路径；显式 BASE_LR 优先。AMP=0/1 分目录；冒烟使用 smoke_runs 和 smoke_iters_N。每次唯一时间戳加随机后缀，训练目录由 Python 以 exist_ok=False 创建，不覆盖旧结果。训练日志在 logs/train_...log；测试日志在 checkpoint 对应测试目录。训练与测试配置记录实际 run_dir 和 log_file。其余参数与数据划分指纹仍记录 config.json。
+上述 iters_14000 为显式论文迭代预算示例，ACDC 对应 iters_20000。现在两个专用训练入口默认 epochs_150；直接调用Python且不指定预算仍沿用论文迭代预算。真实总迭代数记录在 config.json。自动缩放后的实际初始学习率而非未生效的环境变量写入路径；显式 BASE_LR 优先。AMP=0/1 分目录；冒烟使用 smoke_runs 和 smoke_iters_N。每次唯一时间戳加随机后缀，训练目录由 Python 以 exist_ok=False 创建，不覆盖旧结果。训练日志在 logs/train_...log；测试日志在 checkpoint 对应测试目录。训练与测试配置记录实际 run_dir 和 log_file。其余参数与数据划分指纹仍记录 config.json。
 正式 shell 和直接 python -m medical.run train 共用命名函数，后者不再必须传 --out；--out 仍可明确覆盖完整目录（此时由调用方负责命名）。测试默认就近保存，支持 OUTPUT_ROOT（单独测试）、TEST_OUTPUT_ROOT（正式 AUTO_TEST）或 Python --out/--output-root 显式覆盖；历史 checkpoint 仍能按 CKPT 或 TRAIN_RUN_DIR 测试，不移动旧文件。旧 train.py/test.py 是独立作者协议，保留原有平铺路径与匹配规则，不参与本次正式入口的层级改造。目录改造不改变网络、训练预算或学习率；当前Synapse已恢复18/12两集合协议。
 
 ## Synapse 专用动态 TopN（当前版本，以此节为准）
@@ -181,3 +181,18 @@ CKPT=/实际训练目录/last.pth bash sh/start_test_synapse.sh
 新增 config 字段：launch_arguments（原始解析的Python CLI参数，最终生效值仍以config顶层字段为准）、runtime（带时区的记录时间、主机、PID、Python解释器和版本、Conda、PyTorch/CUDA/cuDNN、GPU型号/总显存/计算能力、关键依赖版本、可见GPU、确定性设置、RUN_PURPOSE、Git提交及已跟踪文件是否有未提交修改）、launcher_settings（Shell传递的AUTO_TEST/SAVE_PNG/TEST_OUTPUT_ROOT；直接Python调用可为空）。不采集全部环境变量；不可取得的可选信息记为null或缺失。Git状态只检测已跟踪文件，不等于保存代码快照。PyTorch CUDA版本为编译版本，不是驱动版本。显存单位为字节。
 
 test_config.json 原有训练config及checkpoint SHA256保留，另记 test_arguments 和 test_runtime，区分训练时环境与实际测试环境；测试参数同时写入测试日志。已有每迭代日志、history.csv、TopN历史、预训练审计、权重目录及选权重逻辑不变。仅新运行生成新增字段，不改写历史实验。
+
+## 专用训练脚本顶部参数（当前版本）
+
+`sh/start_train_synapse.sh` 与 `sh/start_train_acdc.sh` 集中定义 MAX_EPOCHS、MAX_ITERATIONS、IMG_SIZE、BATCH_SIZE、BASE_LR、NUM_WORKERS、SEED、USE_AMP；ACDC 另有 AUTO_TEST，Synapse 原有 TOPN 和 SAVE_LAST 配置保持不变。外部环境变量优先（包括队列逐次传入的 SEED）。默认 MAX_EPOCHS=150，MAX_ITERATIONS 为空；显式给 MAX_ITERATIONS 时不补填 MAX_EPOCHS。若两者均显式非空，沿用原互斥校验。论文第4.2节为 batch24、LR0.01、Synapse14000次与ACDC20000次迭代；原作者公开Synapse trainer 默认150轮。ACDC默认150轮是本工程统一设置，不是原论文报告值。当前batch6及按batch线性缩放LR的规则不变；BASE_LR为空时自动计算，显式非空值优先。直接调用公共脚本或Python且不指定预算仍保留论文迭代默认值。
+
+```bash
+# 专用入口默认150轮，或明确指定轮数
+bash sh/start_train_synapse.sh
+MAX_EPOCHS=150 bash sh/start_train_acdc.sh
+# 论文迭代预算（保证另一预算为空）；若显存允许可同时采用论文batch24和LR0.01
+MAX_EPOCHS= MAX_ITERATIONS=14000 BATCH_SIZE=24 BASE_LR=0.01 bash sh/start_train_synapse.sh
+MAX_EPOCHS= MAX_ITERATIONS=20000 BATCH_SIZE=24 BASE_LR=0.01 bash sh/start_train_acdc.sh
+```
+
+Synapse当前2211切片，batch24时150轮为13950次迭代，接近论文14k；batch6时150轮为55350次迭代，训练样本遍历次数相同但优化步数不同。ACDC的实际迭代数由真实训练列表及batch计算。目录、配置、权重、日志记录实际预算；不修改模型、优化器、TopN、后台调度或自动测试策略。
