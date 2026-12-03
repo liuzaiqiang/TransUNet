@@ -56,8 +56,11 @@ if [[ "$DATASET_NAME" == Synapse ]]; then
   TOPN_ENABLED="${TOPN_ENABLED:-1}"
   TOPN="${TOPN:-5}"
   TOPN_DICE_THRESHOLD="${TOPN_DICE_THRESHOLD:-0.0}"
+  SAVE_LAST="${SAVE_LAST:-0}"
+  [[ "$SAVE_LAST" == 0 || "$SAVE_LAST" == 1 ]] || { echo 'SAVE_LAST must be 0 or 1' >&2; exit 2; }
   [[ "$TOPN_ENABLED" == 0 || "$TOPN_ENABLED" == 1 ]] || { echo 'TOPN_ENABLED must be 0 or 1' >&2; exit 2; }
-  args+=(--topn "$TOPN" --topn-enabled "$TOPN_ENABLED" --topn-dice-threshold "$TOPN_DICE_THRESHOLD")
+  args+=(--topn "$TOPN" --topn-enabled "$TOPN_ENABLED" --topn-dice-threshold "$TOPN_DICE_THRESHOLD" --save-last "$SAVE_LAST")
+  echo "[CONFIG] SAVE_LAST=$SAVE_LAST"
   echo '[PROTOCOL] Synapse: original 18 train / 12 shared validation and evaluation cases; no independent third split'
 fi
 # 标签核验依据非空才传入 Python；冒烟允许省略，正式训练由 Python 检查。

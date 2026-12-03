@@ -190,6 +190,8 @@ def record_candidate(out,entry,metrics):
 def train(a):
     # TopN仅限Synapse。ACDC即使收到外部TopN参数，也不启用。
     is_synapse=a.dataset=='Synapse'
+    save_last=getattr(a,'save_last',0) if is_synapse else 0
+    if is_synapse and save_last not in (0,1):raise ValueError('SAVE_LAST must be 0 or 1')
     topn_enabled=getattr(a,'topn_enabled',1) if is_synapse else 0
     threshold=getattr(a,'topn_dice_threshold',0.0) if is_synapse else 0.0
     if is_synapse:validate_config(topn_enabled,a.topn,threshold)
@@ -225,7 +227,7 @@ def train(a):
     c=dict(dataset=a.dataset,data_root=str(root),split=str(Path(a.split).resolve()) if a.split else None,val_volume_dir=str(Path(a.val_volume_dir).resolve()) if a.val_volume_dir else None,raw_img_dir=str(Path(a.raw_img_dir or root/'Abdomen/RawData/TrainSet/img').resolve()),label_map_source=a.label_map_source,size=a.size,classes=9 if a.dataset=='Synapse' else 4,model='R50-ViT-B_16',n_skip=3,patch=16,seed=a.seed,batch=a.batch,lr=lr,workers=a.workers,amp=a.amp,smoke=a.smoke,git=gitsha(),torch=str(torch.__version__),optimizer='SGD',momentum=.9,weight_decay=.0001,loss='0.5 CE + 0.5 original squared Dice including background',scheduler='original polynomial power 0.9 after optimizer update',selection='validation Dice only; earliest epoch wins ties',device=str(d),pretrained=str(pre) if not a.random_init else None)
     # [原始第94行；def train(a):]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     if is_synapse:
-        c.update(topn=a.topn,topn_enabled=topn_enabled,topn_dice_threshold=threshold,
+        c.update(topn=a.topn,topn_enabled=topn_enabled,topn_dice_threshold=threshold,save_last=save_last,
                  topn_full_evaluation='shared_test_vol',topn_rank_metric='validation_dice',
                  full_evaluation_metrics_used_for_ranking=False,rank_and_full_evaluation_share_cases=True)
     if min(a.batch,a.size)<1 or a.workers<0 or c['lr']<=0:raise ValueError('Invalid arguments')
@@ -387,6 +389,13 @@ def train(a):
         logging.info('finished best=%s',out/'best.pth')
         print('BEST_CHECKPOINT='+str(out/'best.pth'),flush=True)
         return
+    # 保存固定训练预算结束后的权重，不依赖入榜结果，不额外推理，不占榜单容量。
+    if save_last==1:
+        final_path=out/'last.pth'
+        atomic_save(dict(model=m.state_dict(),config=c,epoch=epoch,iteration=it,val_dice=score),final_path)
+        dump(out/'last.json',dict(checkpoint=final_path.name,selection='fixed_training_budget',epoch=epoch,iteration=it,val_dice=score))
+        logging.info('LAST_CHECKPOINT saved=%s epoch=%d iteration=%d val_dice=%.8f',final_path,epoch,it,score)
+        print('LAST_CHECKPOINT='+str(final_path),flush=True)
     dump(out/'evaluation_summary.json',dict(epochs=epoch,basic_seconds=basic_seconds,
          full_count=full_count,full_seconds=full_seconds,retained=len(board)))
     if board:
@@ -416,7 +425,7 @@ def test(a):
         allowed=set()
         if (path.parent/'best.json').is_file():allowed.add(json.loads((path.parent/'best.json').read_text())['checkpoint'])
         if c['dataset']=='Synapse' and (path.parent/'topn.json').is_file():allowed.update(e['checkpoint'] for e in json.loads((path.parent/'topn.json').read_text()))
-        # 仅兼容旧实验手动测试已存在的last；新训练不生成last.pth或last.json。
+        # 允许手动测试SAVE_LAST=1生成的last，兼容旧实验的last.json。
         if c.get('synapse_protocol')=='original_18_12' and (path.parent/'last.json').is_file():
             allowed.add(json.loads((path.parent/'last.json').read_text())['checkpoint'])
         if path.name not in allowed:raise ValueError('Test requires a retained TopN/best or fixed-budget last checkpoint')
@@ -442,7 +451,7 @@ def main():
     # [原始第159行；def main():]这是一处循环控制，冒号后的缩进块会按迭代对象或条件重复执行。循环变量的取值决定每次处理的是哪个层、类别、病例或批次；应检查边界、顺序和累计状态，不能误认为整个循环只执行一次。若内部有参数更新或文件写入，要以实际迭代次数估算其开销。权重转换必须核对来源键名、张量形状和排列；JAX卷积核常为HWIO而PyTorch为OIHW，线性核可能需要转置。官方初始化文件不能当成已经学会医学分割的完整模型。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     for n in ('data-root','split','val-volume-dir','raw-img-dir','label-map-source','pretrained'):q.add_argument('--'+n)
     # [原始第160行；def main():]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-    q.add_argument('--val-mode',choices=['verified_volume','listed_slices'],default='verified_volume');q.add_argument('--out',help='explicit run directory override');q.add_argument('--output-root',help='base of hyperparameter directories');q.add_argument('--print-run-dir',action='store_true',help='print proposed unique path without creating it or opening data');q.add_argument('--size',type=int,default=224);q.add_argument('--batch',type=int,default=24);q.add_argument('--lr',type=float);q.add_argument('--seed',type=int,default=1234);q.add_argument('--workers',type=int,default=8);q.add_argument('--device',default='cuda');q.add_argument('--topn',type=int,default=5);q.add_argument('--topn-enabled',type=int,choices=[0,1],default=1);q.add_argument('--topn-dice-threshold',type=float,default=0.0);q.add_argument('--amp',action='store_true');q.add_argument('--smoke',action='store_true');q.add_argument('--random-init',action='store_true');q.add_argument('--max-batches',type=int,default=0);g=q.add_mutually_exclusive_group();g.add_argument('--epochs',type=int);g.add_argument('--iterations',type=int)
+    q.add_argument('--val-mode',choices=['verified_volume','listed_slices'],default='verified_volume');q.add_argument('--out',help='explicit run directory override');q.add_argument('--output-root',help='base of hyperparameter directories');q.add_argument('--print-run-dir',action='store_true',help='print proposed unique path without creating it or opening data');q.add_argument('--size',type=int,default=224);q.add_argument('--batch',type=int,default=24);q.add_argument('--lr',type=float);q.add_argument('--seed',type=int,default=1234);q.add_argument('--workers',type=int,default=8);q.add_argument('--device',default='cuda');q.add_argument('--topn',type=int,default=5);q.add_argument('--topn-enabled',type=int,choices=[0,1],default=1);q.add_argument('--topn-dice-threshold',type=float,default=0.0);q.add_argument('--save-last',type=int,choices=[0,1],default=0,help='Synapse only: save final-budget last.pth outside TopN (0/1)');q.add_argument('--amp',action='store_true');q.add_argument('--smoke',action='store_true');q.add_argument('--random-init',action='store_true');q.add_argument('--max-batches',type=int,default=0);g=q.add_mutually_exclusive_group();g.add_argument('--epochs',type=int);g.add_argument('--iterations',type=int)
     # [原始第161行；def main():]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。推理逐切片得到类别分数，取最大类并恢复原尺寸，再合为三维体；不进行反向传播。评价先保存数值和无损预测，绘图是后续工作，不会改变正式测试范围。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     q=sub.add_parser('test');q.add_argument('--dataset',choices=['Synapse','ACDC'],required=True);q.add_argument('--checkpoint',required=True);q.add_argument('--out',help='explicit result directory');q.add_argument('--output-root',help='override checkpoint-local test_results');q.add_argument('--phase',choices=['val','test'],default='test');q.add_argument('--device',default='cuda');q.add_argument('--limit',type=int,default=0);q.add_argument('--overlay',action='store_true');q.add_argument('--png-stride',type=int,default=1);q.add_argument('--max-png-slices',type=int,default=0)
     # [原始第162行；def main():]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。

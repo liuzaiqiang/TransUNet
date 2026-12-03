@@ -16,7 +16,7 @@ class StandIn(nn.Module):
     def forward(self,x):return self.conv(x)
 
 class TopNFlowTests(unittest.TestCase):
-    def exercise(self,dataset,enabled,threshold,expected,retained):
+    def exercise(self,dataset,enabled,threshold,expected,retained,save_last=0):
         # Epoch 4 ties the tail, epoch 6 ties the updated tail. Neither qualifies.
         scores=[.50,.80,.81,.80,.83,.81]
         with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
@@ -42,7 +42,7 @@ class TopNFlowTests(unittest.TestCase):
             a=SimpleNamespace(dataset=dataset,data_root=str(root),split=None,val_volume_dir=None,raw_img_dir=None,
                  label_map_source='synthetic test only',pretrained=str(pre),out=str(out),size=8,batch=2,lr=.01,
                  seed=1234,workers=0,device='cpu',topn=2,topn_enabled=enabled,topn_dice_threshold=threshold,
-                 amp=False,smoke=False,random_init=False,max_batches=0,epochs=6,iterations=None)
+                 amp=False,smoke=False,random_init=False,max_batches=0,epochs=6,iterations=None,save_last=save_last)
             run.train(a)
             self.assertEqual([e for t,e,p,l in calls if t=='basic'],list(range(1,7)))
             self.assertEqual([e for t,e,p,l in calls if t=='full'],expected)
@@ -56,15 +56,27 @@ class TopNFlowTests(unittest.TestCase):
                 self.assertEqual(best['epoch'],5)
                 q=torch.load(out/'best.pth',map_location='cpu',weights_only=True)
                 self.assertNotIn('topn',q['config'])
+                self.assertNotIn('save_last',q['config'])
+                self.assertFalse((out/'last.json').exists())
                 self.assertNotIn('topn_entry',q)
                 return
             board=json.loads((out/'topn.json').read_text())
             self.assertEqual([e['epoch'] for e in board],retained)
             actual={p.name for p in out.glob('*.pth')}
-            self.assertEqual(actual,{e['checkpoint'] for e in board})
+            self.assertEqual(actual,{e['checkpoint'] for e in board}|({'last.pth'} if save_last else set()))
+            self.assertEqual(json.loads((out/'config.json').read_text())['save_last'],save_last)
             self.assertEqual(json.loads((out/'evaluation_summary.json').read_text())['full_count'],len(expected))
-            self.assertFalse((out/'last.pth').exists())
-            self.assertFalse((out/'last.json').exists())
+            self.assertEqual((out/'last.pth').exists(),bool(save_last))
+            self.assertEqual((out/'last.json').exists(),bool(save_last))
+            if save_last:
+                q=torch.load(out/'last.pth',map_location='cpu',weights_only=True)
+                self.assertEqual((q['epoch'],q['iteration'],q['val_dice']),(6,6,.81))
+                self.assertEqual(q['config']['save_last'],1)
+                self.assertEqual(json.loads((out/'last.json').read_text())['checkpoint'],'last.pth')
+                b=SimpleNamespace(dataset=dataset,checkpoint=str(out/'last.pth'),out=str(root/'last_eval'),
+                                  device='cpu',phase='test',limit=0,overlay=False)
+                run.test(b)
+                self.assertEqual(json.loads((Path(b.out)/'test_config.json').read_text())['epoch'],6)
             if expected:
                 history=[json.loads(l) for l in (out/'topn_history.jsonl').read_text().splitlines()]
                 self.assertEqual([e['epoch'] for e in history],expected)
@@ -82,8 +94,11 @@ class TopNFlowTests(unittest.TestCase):
                 self.assertFalse((out/'best.json').exists())
 
     def test_synapse_online(self):self.exercise('Synapse',1,79,[2,3,5],[5,3])
-    def test_acdc_ignores_topn(self):self.exercise('ACDC',1,79,[],[5])
+    def test_acdc_ignores_topn(self):self.exercise('ACDC',1,79,[],[5],save_last=1)
     def test_disabled(self):self.exercise('Synapse',0,99,[],[5])
     def test_empty_board(self):self.exercise('Synapse',1,99,[],[])
+    def test_last_with_full_board(self):self.exercise('Synapse',1,79,[2,3,5],[5,3],save_last=1)
+    def test_last_with_empty_board(self):self.exercise('Synapse',1,99,[],[],save_last=1)
+    def test_last_with_topn_disabled(self):self.exercise('Synapse',0,99,[],[5],save_last=1)
 
 if __name__=='__main__':unittest.main()
