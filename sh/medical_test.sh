@@ -55,4 +55,7 @@ fi
 [[ -z "${MAX_VALID_CASES:-}" ]] || args+=(--limit "$MAX_VALID_CASES")
 # 后台监督进程或队列内部同步执行测试，exec用Python替换当前shell进程，退出状态直接返回。
 # [原始第37行；模块顶层]exec使用目标命令替换当前Shell进程，成功后不会回到本脚本的下一条语句。调用公共脚本时位置参数和已导出的环境变量传入目标；运行状态由最终程序决定。需要区分这与后台启动，exec自身没有使程序脱离终端，也不保证关闭终端后继续执行。公共测试调度器明确指定权重或从指定实验best.json获取，恢复训练配置，默认在权重所在目录下保存测试指标和预测图。正式测试不能使用冒烟权重或截断病例；绘图抽样不影响指标范围。建议在服务器上先查看当前变量解析后的真实值，再检查传给下一层的参数及输出位置。尤其要区分默认值与显式覆盖、共享初始化权重与训练生成的权重、正式实验与调试实验，避免误将不同设置的结果放在同一目录。原始执行语句保留在下一行；注释不改变当前行为。
-printf 'CHECKPOINT=%s\n' "$CKPT"; exec "$PYTHON_BIN" -m medical.run "${args[@]}"
+printf 'CHECKPOINT=%s\n' "$CKPT"
+printf '[LAUNCH] CUDA_VISIBLE_DEVICES=%s CONDA_PREFIX=%s\n' "$CUDA_VISIBLE_DEVICES" "${CONDA_PREFIX:-}"
+printf '[LAUNCH] '; printf '%q ' "$PYTHON_BIN" -m medical.run "${args[@]}"; printf '\n'
+exec "$PYTHON_BIN" -m medical.run "${args[@]}"

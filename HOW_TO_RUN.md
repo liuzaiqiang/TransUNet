@@ -173,3 +173,11 @@ SAVE_LAST=1 bash sh/start_train_synapse.sh
 mkdir -p logs && nohup env SAVE_LAST=1 CUDA_VISIBLE_DEVICES=0 bash sh/run_seed_queue.sh synapse 2222 3407 5678 > logs/queue_synapse_$(date +%Y%m%d_%H%M%S).log 2>&1 < /dev/null &
 CKPT=/实际训练目录/last.pth bash sh/start_test_synapse.sh
 ```
+
+## 实验可追溯记录
+
+训练启动器在依赖预检前打印实际命令参数、GPU可见设备、Conda环境及自动测试设置，后台/队列控制台日志仍由现有启动器保存。Python在模型构建和验证病例预检查前，将解析后的训练配置逐项打印到原训练日志及控制台，并原子写入原实验目录的 config.json。保留的每个 checkpoint 内部 config 与 config.json 一致。
+
+新增 config 字段：launch_arguments（原始解析的Python CLI参数，最终生效值仍以config顶层字段为准）、runtime（带时区的记录时间、主机、PID、Python解释器和版本、Conda、PyTorch/CUDA/cuDNN、GPU型号/总显存/计算能力、关键依赖版本、可见GPU、确定性设置、RUN_PURPOSE、Git提交及已跟踪文件是否有未提交修改）、launcher_settings（Shell传递的AUTO_TEST/SAVE_PNG/TEST_OUTPUT_ROOT；直接Python调用可为空）。不采集全部环境变量；不可取得的可选信息记为null或缺失。Git状态只检测已跟踪文件，不等于保存代码快照。PyTorch CUDA版本为编译版本，不是驱动版本。显存单位为字节。
+
+test_config.json 原有训练config及checkpoint SHA256保留，另记 test_arguments 和 test_runtime，区分训练时环境与实际测试环境；测试参数同时写入测试日志。已有每迭代日志、history.csv、TopN历史、预训练审计、权重目录及选权重逻辑不变。仅新运行生成新增字段，不改写历史实验。

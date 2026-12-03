@@ -74,6 +74,13 @@ fi
 if [[ "$SMOKE_TEST" == 1 ]]; then args+=(--smoke --max-batches "${MAX_TRAIN_BATCHES:-2}"); [[ "${RANDOM_INIT_SMOKE:-0}" != 1 ]] || args+=(--random-init); fi
 # Fail before long training if dependencies required for automatic figures are missing.
 # 启动前导入关键依赖及真实网络类，并检查 torch.load 支持 weights_only 参数；这只是接口检查，不证明 GPU、数据和权重已经通过验收。
+# 启动前先记录实际传入参数，即使依赖预检失败也能在控制台日志追溯。
+# 这三个仅用于实验元数据，不改变原有参数解析或自动测试行为。
+export TRANSUNET_AUTO_TEST="${AUTO_TEST:-0}"
+export TRANSUNET_SAVE_PNG="${SAVE_PNG:-1}"
+export TRANSUNET_TEST_OUTPUT_ROOT="${TEST_OUTPUT_ROOT:-}"
+printf '[LAUNCH] CUDA_VISIBLE_DEVICES=%s CONDA_PREFIX=%s AUTO_TEST=%s SAVE_PNG=%s TEST_OUTPUT_ROOT=%s\n' "$CUDA_VISIBLE_DEVICES" "${CONDA_PREFIX:-}" "$TRANSUNET_AUTO_TEST" "$TRANSUNET_SAVE_PNG" "$TRANSUNET_TEST_OUTPUT_ROOT"
+printf '[LAUNCH] '; printf '%q ' "$PYTHON_BIN" -m medical.run "${args[@]}"; printf '\n'
 "$PYTHON_BIN" -c 'import inspect, torch, ml_collections, numpy, scipy, h5py, PIL; from networks.vit_seg_modeling import VisionTransformer; assert "weights_only" in inspect.signature(torch.load).parameters, "PyTorch 2.x required for safe checkpoint loading"'
 # 仅当自动测试和 PNG 绘图同时开启时提前检查绘图库，避免长时间训练结束后才发现依赖缺失。
 if [[ "$DATASET_NAME" == ACDC && "${AUTO_TEST:-0}" == 1 && "${SAVE_PNG:-1}" == 1 ]]; then

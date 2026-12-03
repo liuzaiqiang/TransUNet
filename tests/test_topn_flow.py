@@ -44,6 +44,16 @@ class TopNFlowTests(unittest.TestCase):
                  seed=1234,workers=0,device='cpu',topn=2,topn_enabled=enabled,topn_dice_threshold=threshold,
                  amp=False,smoke=False,random_init=False,max_batches=0,epochs=6,iterations=None,save_last=save_last)
             run.train(a)
+            saved=json.loads((out/'config.json').read_text())
+            self.assertEqual(saved['launch_arguments']['seed'],1234)
+            self.assertEqual(saved['runtime']['device'],'cpu')
+            self.assertEqual(saved['runtime']['torch'],str(torch.__version__))
+            self.assertIn('git_tracked_dirty',saved['runtime'])
+            self.assertIn('packages',saved['runtime'])
+            for weight in out.glob('*.pth'):
+                q=torch.load(weight,map_location='cpu',weights_only=True)
+                self.assertEqual(q['config'],saved)
+            self.assertIn('[CONFIG] runtime=',Path(saved['log_file']).read_text())
             self.assertEqual([e for t,e,p,l in calls if t=='basic'],list(range(1,7)))
             self.assertEqual([e for t,e,p,l in calls if t=='full'],expected)
             self.assertTrue(all(p=='test' and l==0 for t,e,p,l in calls if t=='full'))
@@ -87,7 +97,10 @@ class TopNFlowTests(unittest.TestCase):
                 # Explicitly testing the non-best retained checkpoint must work.
                 b=SimpleNamespace(dataset=dataset,checkpoint=str(out/board[-1]['checkpoint']),out=str(root/'eval'),
                                   device='cpu',phase='test',limit=0,overlay=False)
-                run.test(b);self.assertTrue((Path(b.out)/'test_config.json').is_file())
+                run.test(b);test_config=json.loads((Path(b.out)/'test_config.json').read_text())
+                self.assertEqual(test_config['test_arguments']['checkpoint'],b.checkpoint)
+                self.assertEqual(test_config['test_runtime']['device'],'cpu')
+                self.assertEqual(test_config['config']['runtime'],saved['runtime'])
             elif board:
                 self.assertEqual(board[0]['checkpoint'],'best.pth')
             else:

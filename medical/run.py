@@ -2,6 +2,9 @@
 import argparse,csv,json,logging,os,random,subprocess,time,hashlib
 # [原始第2行；模块顶层]本行引入模块或命名空间中的符号，导入时执行模块顶层初始化，并将名称绑定到当前作用域。它本身不代表执行一次神经网络前向；如果缺少依赖，会在进入后续计算之前失败。阅读时查找该名称的实际调用处，区分标准库、数值库、框架和仓库内部模块；不能仅凭导入名称推断该功能已参与模型。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
 from pathlib import Path
+from datetime import datetime
+import platform,sys
+from importlib import metadata
 # [原始第3行；模块顶层]本行引入模块或命名空间中的符号，导入时执行模块顶层初始化，并将名称绑定到当前作用域。它本身不代表执行一次神经网络前向；如果缺少依赖，会在进入后续计算之前失败。阅读时查找该名称的实际调用处，区分标准库、数值库、框架和仓库内部模块；不能仅凭导入名称推断该功能已参与模型。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
 import numpy as np
 # [原始第4行；模块顶层]本行引入模块或命名空间中的符号，导入时执行模块顶层初始化，并将名称绑定到当前作用域。它本身不代表执行一次神经网络前向；如果缺少依赖，会在进入后续计算之前失败。阅读时查找该名称的实际调用处，区分标准库、数值库、框架和仓库内部模块；不能仅凭导入名称推断该功能已参与模型。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
@@ -39,6 +42,43 @@ def gitsha():
     # [原始第20行；def gitsha():]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     except Exception:return 'UNAVAILABLE'
 # [原始第21行；def seed_all(s):]本行定义函数入口，括号内为位置参数、默认参数或关键字参数；只有调用时才执行函数体。阅读时从调用者追踪实参，再顺着函数体确认输入输出及可能的副作用，尤其注意默认值是否被正式启动器覆盖。若属于类方法，首个 self 表示当前实例，参数和子模块通过它访问。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
+# 仅记录实验相关环境，不采集任意环境变量、凭据或密钥。
+def runtime_metadata(device):
+    info=dict(started_at=datetime.now().astimezone().isoformat(timespec='seconds'),
+              hostname=platform.node(),platform=platform.platform(),pid=os.getpid(),
+              python=platform.python_version(),python_executable=sys.executable,
+              conda_prefix=os.environ.get('CONDA_PREFIX'),cuda_visible_devices=os.environ.get('CUDA_VISIBLE_DEVICES'),
+              device=str(device),torch=str(torch.__version__),torch_cuda=torch.version.cuda,
+              cpu_count=os.cpu_count(),
+              cudnn_deterministic=bool(torch.backends.cudnn.deterministic),
+              cudnn_benchmark=bool(torch.backends.cudnn.benchmark),
+              run_purpose=os.environ.get('RUN_PURPOSE'),git_commit=gitsha())
+    try:info['cudnn_version']=torch.backends.cudnn.version()
+    except Exception:info['cudnn_version']=None
+    try:
+        info['git_tracked_dirty']=bool(subprocess.check_output(
+            ['git','status','--porcelain','--untracked-files=no'],cwd=ROOT,text=True,
+            stderr=subprocess.DEVNULL,timeout=3).strip())
+    except (OSError,subprocess.SubprocessError):info['git_tracked_dirty']=None
+    info['packages']={}
+    for name in ('numpy','scipy','h5py','Pillow','ml-collections','MedPy','torchvision','thop'):
+        try:info['packages'][name]=metadata.version(name)
+        except metadata.PackageNotFoundError:info['packages'][name]=None
+    if device.type=='cuda':
+        try:
+            index=device.index if device.index is not None else torch.cuda.current_device()
+            props=torch.cuda.get_device_properties(index)
+            info.update(gpu_index=index,gpu_name=props.name,gpu_total_memory_bytes=int(props.total_memory),
+                        gpu_compute_capability=f'{props.major}.{props.minor}')
+        except Exception as exc:
+            info['gpu_metadata_error']=str(exc)
+    return info
+
+def log_config(title,config):
+    logging.info('========== %s ==========',title)
+    for key in sorted(config):
+        logging.info('[CONFIG] %s=%s',key,json.dumps(config[key],ensure_ascii=False,sort_keys=True))
+
 def seed_all(s):
     # [原始第22行；def seed_all(s):]这一行是当前表达式或调用链的一部分。应结合前后语句确定参数位置、对象类型以及执行顺序；单独阅读行内符号无法确定所有计算语义。若在多行函数调用、列表或字典内部，其作用是给整体表达式提供参数或元素，而不是新增一次独立前向。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     random.seed(s);np.random.seed(s);torch.manual_seed(s)
@@ -189,6 +229,7 @@ def record_candidate(out,entry,metrics):
 
 def train(a):
     # TopN仅限Synapse。ACDC即使收到外部TopN参数，也不启用。
+    launch_args=dict(vars(a))
     is_synapse=a.dataset=='Synapse'
     save_last=getattr(a,'save_last',0) if is_synapse else 0
     if is_synapse and save_last not in (0,1):raise ValueError('SAVE_LAST must be 0 or 1')
@@ -251,21 +292,23 @@ def train(a):
     c['max_iterations']=budget;c['epoch_budget']=a.epochs;c['steps_per_epoch']=steps;c['budget_kind']=budget_kind;c['budget_value']=budget_value
     # Verify validation exists without opening test contents.
     # [原始第102行；def train(a):]这是一处循环控制，冒号后的缩进块会按迭代对象或条件重复执行。循环变量的取值决定每次处理的是哪个层、类别、病例或批次；应检查边界、顺序和累计状态，不能误认为整个循环只执行一次。若内部有参数更新或文件写入，要以实际迭代次数估算其开销。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-    for name,x,y in cases(c,s,'val'):
-        # [原始第103行；def train(a):]本行用于诊断输出或日志记录，便于事后核对参数、训练进度及错误位置；日志输出不是模型参数更新，也不代表某个实验已经完整验收。格式占位符与传入值须对应，尤其是张量转标量可能触发设备同步；应结合配置和实际输出文件解释。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-        logging.info('Prechecked validation case %s shape=%s',name,x.shape)
-        # [原始第104行；def train(a):]本行控制当前执行路径或对象引用的生命周期，需要结合外围循环或作用域理解。跳出、跳过和删除引用分别有不同语义，删除变量名称也不保证底层存储立即被释放，其他引用可能仍持有对象。不要把控制流语句解释为独立的网络层。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-        del x,y
     # [原始第105行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     out=Path(a.out).expanduser().resolve() if a.out else training_path(a,ROOT)
     # [原始第106行；def train(a):]本行涉及文件系统或序列化状态，路径、文件格式及读写模式决定实际访问对象。读取时应核对数据来源和键名，写入时关注目录是否存在、覆盖风险以及异常退出留下的临时文件。文件存在本身不能证明数据内容、权重语义或实验协议正确。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-    out.mkdir(parents=True,exist_ok=False);c['run_dir']=str(out);c['run_id']=out.name;c['log_file']=log_setup(out,'train',c);dump(out/'config.json',c)
+    out.mkdir(parents=True,exist_ok=False);c['run_dir']=str(out);c['run_id']=out.name;c['log_file']=log_setup(out,'train',c)
+    c['launch_arguments']=launch_args;c['runtime']=runtime_metadata(d)
+    c['launcher_settings']={k.removeprefix('TRANSUNET_'):os.environ[k] for k in ('TRANSUNET_AUTO_TEST','TRANSUNET_SAVE_PNG','TRANSUNET_TEST_OUTPUT_ROOT') if k in os.environ}
+    dump(out/'config.json',c)
     # [原始第107行；def train(a):]本行用于诊断输出或日志记录，便于事后核对参数、训练进度及错误位置；日志输出不是模型参数更新，也不代表某个实验已经完整验收。格式占位符与传入值须对应，尤其是张量转标量可能触发设备同步；应结合配置和实际输出文件解释。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     print('RUN_DIR='+str(out),flush=True)
+    log_config('TRAIN CONFIG',c)
+    for name,x,y in cases(c,s,'val'):
+        logging.info('Prechecked validation case %s shape=%s',name,x.shape)
+        del x,y
     # [原始第108行；def train(a):]本行涉及文件系统或序列化状态，路径、文件格式及读写模式决定实际访问对象。读取时应核对数据来源和键名，写入时关注目录是否存在、覆盖风险以及异常退出留下的临时文件。文件存在本身不能证明数据内容、权重语义或实验协议正确。权重转换必须核对来源键名、张量形状和排列；JAX卷积核常为HWIO而PyTorch为OIHW，线性核可能需要转置。官方初始化文件不能当成已经学会医学分割的完整模型。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     m=build(c);pr=load_pretrained(m,pre) if not a.random_init else {'status':'RANDOM_INIT_SMOKE_ONLY'};dump(out/'pretrain_audit.json',pr);m=m.to(d)
     # [原始第109行；def train(a):]本行涉及文件系统或序列化状态，路径、文件格式及读写模式决定实际访问对象。读取时应核对数据来源和键名，写入时关注目录是否存在、覆盖风险以及异常退出留下的临时文件。文件存在本身不能证明数据内容、权重语义或实验协议正确。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-    logging.info('config=%s params=%s',c,sum(p.numel() for p in m.parameters()));dump(out/'complexity.json',dict(params=sum(p.numel() for p in m.parameters()),trainable_params=sum(p.numel() for p in m.parameters() if p.requires_grad),macs=None,reason='Run medical.profile separately'))
+    logging.info('params=%s',sum(p.numel() for p in m.parameters()));dump(out/'complexity.json',dict(params=sum(p.numel() for p in m.parameters()),trainable_params=sum(p.numel() for p in m.parameters() if p.requires_grad),macs=None,reason='Run medical.profile separately'))
     # [原始第110行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。训练以交叉熵与平方分母Dice各半构成目标，SGD依据梯度更新，混合精度可选。损失值与测试二值Dice不同；梯度计算、参数更新和学习率步进的顺序不能随意互换。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     opt=torch.optim.SGD(m.parameters(),lr=c['lr'],momentum=.9,weight_decay=.0001);scaler=(torch.amp.GradScaler('cuda',enabled=True) if hasattr(torch,'amp') and hasattr(torch.amp,'GradScaler') else torch.cuda.amp.GradScaler(enabled=True)) if a.amp else None
     # [原始第111行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
@@ -437,7 +480,11 @@ def test(a):
     # [原始第153行；def test(a):]这行把已读权重写入注册参数或调用权重恢复过程，属于状态变更，不是普通的特征赋值。原地复制要求来源和目标形状兼容，并遵守正确的轴顺序；通常应在无梯度作用域执行。严格加载能够暴露键名不符，不应使用宽松选项掩盖不同模型结构。权重转换必须核对来源键名、张量形状和排列；JAX卷积核常为HWIO而PyTorch为OIHW，线性核可能需要转置。官方初始化文件不能当成已经学会医学分割的完整模型。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     c=dict(c)
     if c.get('synapse_protocol')=='original_18_12' and path.name=='last.pth':c['selection']='fixed_training_budget; shared 12-case evaluation (not independent)'
-    m=build(c);m.load_state_dict(q['model'],strict=True);m=m.to(d);out=Path(a.out).expanduser().resolve() if a.out else test_path(path,a.phase,getattr(a,'output_root',None));out.mkdir(parents=True,exist_ok=False);log_file=log_setup(out,a.phase,c);print('RUN_DIR='+str(out),flush=True);dump(out/'test_config.json',dict(config=c,checkpoint=str(path),checkpoint_sha256=sha_file(path),epoch=q['epoch'],val_dice=q['val_dice'],phase=a.phase,run_dir=str(out),log_file=log_file));evaluate(m,c,s,d,a.phase,out,a.limit,a.overlay,png_stride=getattr(a,'png_stride',1),max_png_slices=getattr(a,'max_png_slices',0))
+    m=build(c);m.load_state_dict(q['model'],strict=True);m=m.to(d);out=Path(a.out).expanduser().resolve() if a.out else test_path(path,a.phase,getattr(a,'output_root',None));out.mkdir(parents=True,exist_ok=False);log_file=log_setup(out,a.phase,c);print('RUN_DIR='+str(out),flush=True);test_config=dict(config=c,checkpoint=str(path),checkpoint_sha256=sha_file(path),epoch=q['epoch'],val_dice=q['val_dice'],phase=a.phase,run_dir=str(out),log_file=log_file,
+                     test_arguments=dict(vars(a)),test_runtime=runtime_metadata(d))
+    dump(out/'test_config.json',test_config)
+    log_config('TEST CONFIG',test_config)
+    evaluate(m,c,s,d,a.phase,out,a.limit,a.overlay,png_stride=getattr(a,'png_stride',1),max_png_slices=getattr(a,'max_png_slices',0))
 
 # [原始第155行；def main():]本行定义函数入口，括号内为位置参数、默认参数或关键字参数；只有调用时才执行函数体。阅读时从调用者追踪实参，再顺着函数体确认输入输出及可能的副作用，尤其注意默认值是否被正式启动器覆盖。若属于类方法，首个 self 表示当前实例，参数和子模块通过它访问。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
 def main():
