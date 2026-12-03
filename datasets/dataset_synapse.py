@@ -4,7 +4,7 @@ import h5py
 import numpy as np
 import torch
 from scipy import ndimage
-from scipy.ndimage.interpolation import zoom
+from scipy.ndimage import zoom
 from torch.utils.data import Dataset
 
 
@@ -50,7 +50,8 @@ class Synapse_dataset(Dataset):
     def __init__(self, base_dir, list_dir, split, transform=None):
         self.transform = transform  # using transform in torch!
         self.split = split
-        self.sample_list = open(os.path.join(list_dir, self.split+'.txt')).readlines()
+        with open(os.path.join(list_dir, self.split+'.txt'), encoding='utf-8') as f:
+            self.sample_list = f.readlines()
         self.data_dir = base_dir
 
     def __len__(self):
@@ -60,13 +61,13 @@ class Synapse_dataset(Dataset):
         if self.split == "train":
             slice_name = self.sample_list[idx].strip('\n')
             data_path = os.path.join(self.data_dir, slice_name+'.npz')
-            data = np.load(data_path)
-            image, label = data['image'], data['label']
+            with np.load(data_path, allow_pickle=False) as data:
+                image, label = data['image'], data['label']
         else:
             vol_name = self.sample_list[idx].strip('\n')
             filepath = self.data_dir + "/{}.npy.h5".format(vol_name)
-            data = h5py.File(filepath)
-            image, label = data['image'][:], data['label'][:]
+            with h5py.File(filepath, 'r') as data:
+                image, label = data['image'][:], data['label'][:]
 
         sample = {'image': image, 'label': label}
         if self.transform:
