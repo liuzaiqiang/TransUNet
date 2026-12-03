@@ -87,3 +87,9 @@ mytest/
 docs/
 !docs/
 docs/*
+
+# Research adaptation outputs
+smoke_runs/
+smoke_results/
+test_results/
+predictions/

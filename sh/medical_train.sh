@@ -16,8 +16,7 @@ for flag in "$SMOKE_TEST" "${AUTO_TEST:-0}" "${SAVE_PNG:-1}" "${USE_AMP:-0}"; do
   [[ "$flag" == 0 || "$flag" == 1 ]] || { echo 'SMOKE_TEST/AUTO_TEST/SAVE_PNG/USE_AMP must be 0 or 1' >&2; exit 2; }
 done
 if [[ "$SMOKE_TEST" == 1 ]]; then OUTPUT_ROOT="$PROJECT_DIR/smoke_runs"; fi
-RUN_DIR="${OUTPUT_ROOT}/${DATASET_NAME}/R50-ViT-B_16_seed${SEED}_bs${BATCH_SIZE}_img${IMG_SIZE}_${TS}"
-args=(train --dataset "$DATASET_NAME" --data-root "$ROOT_PATH" --pretrained "$PRETRAINED_WEIGHT" --size "$IMG_SIZE" --batch "$BATCH_SIZE" --seed "$SEED" --workers "$NUM_WORKERS" --topn "$TOPN" --device "$DEVICE" --out "$RUN_DIR")
+args=(train --dataset "$DATASET_NAME" --data-root "$ROOT_PATH" --pretrained "$PRETRAINED_WEIGHT" --size "$IMG_SIZE" --batch "$BATCH_SIZE" --seed "$SEED" --workers "$NUM_WORKERS" --topn "$TOPN" --device "$DEVICE" --output-root "$OUTPUT_ROOT")
 if [[ "$DATASET_NAME" == Synapse ]]; then
   SPLIT="${SPLIT:-$SHARED_ROOT/benchmark_splits/synapse_fixed.json}"
   if [[ ! -f "$SPLIT" ]]; then
@@ -39,6 +38,8 @@ if [[ "$SMOKE_TEST" == 1 ]]; then args+=(--smoke --max-batches "${MAX_TRAIN_BATC
 if [[ "${AUTO_TEST:-0}" == 1 && "${SAVE_PNG:-1}" == 1 ]]; then
   "$PYTHON_BIN" -c 'from medical.visualize import check_overlay; check_overlay()'
 fi
+RUN_DIR="$("$PYTHON_BIN" -m medical.run "${args[@]}" --print-run-dir)"
+args+=(--out "$RUN_DIR")
 printf 'RUN_DIR=%s\n' "$RUN_DIR"; printf '%q ' "$PYTHON_BIN" -m medical.run "${args[@]}"; printf '\n'
 "$PYTHON_BIN" -m medical.run "${args[@]}"
 if [[ "${AUTO_TEST:-0}" == 1 ]]; then
@@ -46,10 +47,10 @@ if [[ "${AUTO_TEST:-0}" == 1 ]]; then
   export CKPT
   if [[ "$SMOKE_TEST" == 1 ]]; then
     export PHASE=val MAX_VALID_CASES=1 MAX_PNG_SLICES="${MAX_PNG_SLICES:-3}"
-    TEST_ROOT="$PROJECT_DIR/smoke_results"
+    TEST_ROOT=""
   else
     export PHASE=test MAX_VALID_CASES=0
-    TEST_ROOT="${TEST_OUTPUT_ROOT:-$PROJECT_DIR/test_results}"
+    TEST_ROOT="${TEST_OUTPUT_ROOT:-}"
   fi
   export SAVE_PNG="${SAVE_PNG:-1}"
   OUTPUT_ROOT="$TEST_ROOT" bash "$PROJECT_DIR/sh/medical_test.sh" "$DATASET_NAME"

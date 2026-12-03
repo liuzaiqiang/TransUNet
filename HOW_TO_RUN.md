@@ -60,7 +60,7 @@ CKPT=/实际验证best权重.pth SAVE_PNG=0 bash sh/start_test_acdc.sh
 ```
 
 ## 4. 输出和统计
-项目logs/存独立日志；model_pth/<dataset>/<run_id>/存config.json、pretrain_audit.json、history.csv、history.json、topn.json、best.json及TopN权重；test_results下存metrics.csv、timing.csv、summary.json、test_config.json、predictions/*.npz。smoke_runs独立。`python -m medical.profile --dataset Synapse`（或ACDC）输出THOP估计，注意漏计和单位。实际模型参数量、显存、训练速度均需服务器实测。
+项目 logs/ 集中保存带核心超参数的训练日志；model_pth/<dataset>/model_.../img_.../batch_.../iters_...或epochs_.../lr_.../seed_.../amp_.../<run_id>/ 存 config.json、pretrain_audit.json、history.csv、history.json、topn.json、best.json 及 TopN 权重；默认在所选 checkpoint 的父目录 test_results/<phase_run_id>/ 保存指标、test_config.json、日志和 predictions/。smoke_runs 独立。`python -m medical.profile --dataset Synapse`（或ACDC）输出THOP估计，注意漏计和单位。实际模型参数量、显存、训练速度均需服务器实测。
 
 ```bash
 python -m medical.compare --dataset Synapse --sample case0008:20 --model TransUNet=/实际测试predictions --model EMCAD=/实际EMCAD预测目录 --out comparison.pdf
@@ -84,7 +84,7 @@ MAX_ITERATIONS=14000 AUTO_TEST=1 SAVE_PNG=1 bash sh/start_train_synapse.sh
 SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 AUTO_TEST=1 SAVE_PNG=1 bash sh/start_train_acdc.sh
 MAX_ITERATIONS=20000 AUTO_TEST=1 SAVE_PNG=1 bash sh/start_train_acdc.sh
 ```
-AUTO_TEST=1 在训练成功后只测试验证集选出的best；smoke只验证1个独立验证病例、默认均匀保存3张切片至 smoke_results/，绝不使用正式测试集。正式测试评估全部病例。训练与测试分别使用独立进程、独立日志；输出 RUN_DIR。
+AUTO_TEST=1 在训练成功后只测试验证集选出的best；smoke只验证1个独立验证病例、默认均匀保存3张切片至该 smoke_runs 实验目录的 test_results/val_.../predictions/，绝不使用正式测试集。正式测试评估全部病例。训练与测试分别使用独立进程、独立日志；输出 RUN_DIR。
 单独测试可使用 TRAIN_RUN_DIR（读取该训练目录 best.json）或 CKPT。若只需从已有无损预测重绘：
 ```bash
 python -m medical.run render --dataset Synapse --predictions /实际测试目录/predictions --png-stride 1
@@ -101,3 +101,22 @@ python -m medical.run render --dataset Synapse --predictions /实际测试目录
 - 训练产出的分割 checkpoint 默认保留项目内 model_pth/，测试通过 CKPT 或 TRAIN_RUN_DIR 明确选择，不与共享预训练权重混放。
 旧 train.py/test.py 的数据默认路径及旧训练入口 NPZ 实际读取路径也已迁移；旧网络配置中的历史预训练路径字符串作为上游记录保留，实际读取取文件名并定位共享目录；不修改 networks/ 三个文件。旧入口仅供作者协议参考，正式实验务必使用 sh/start_train_*.sh 与 sh/start_test_*.sh。旧 checkpoint 如有需要使用 --snapshot_root 或 --checkpoint 指定。
 模型检查默认加载共享官方NPZ；仅明确使用 --random-init 才执行随机初始化架构检查。
+
+## 7. EMCAD 风格实验路径（最新）
+参考 EMCAD_20261117/261129_DySampledtscy_PointRendkndxh 的 lib/experiment_paths.py（49ad12e699e2b0366a2be9d3d490ed4f9c1f3885）及训练/测试启动器，仅迁移实验产物管理方式。
+示例（默认 Synapse shell 参数）：
+```text
+model_pth/Synapse/model_R50-ViT-B_16/img_224/batch_6/iters_14000/lr_0.0025/seed_1234/amp_0/<YYYYMMDDHHMMSS_uuid12>/
+  config.json
+  history.csv
+  best.json
+  topn.json
+  epoch_001_valdice_0.800000.pth
+  test_results/test_<时间戳_uuid12>/
+    test.log
+    test_config.json
+    summary.json
+    predictions/
+```
+ACDC 默认 iters_20000；明确设置 MAX_EPOCHS 时用 epochs_N，真实总迭代数也记录在 config.json。自动缩放后的实际初始学习率而非未生效的环境变量写入路径；显式 BASE_LR 优先。AMP=0/1 分目录；冒烟使用 smoke_runs 和 smoke_iters_N。每次唯一时间戳加随机后缀，训练目录由 Python 以 exist_ok=False 创建，不覆盖旧结果。训练日志在 logs/train_...log；测试日志在 checkpoint 对应测试目录。训练与测试配置记录实际 run_dir 和 log_file。其余参数与数据划分指纹仍记录 config.json。
+正式 shell 和直接 python -m medical.run train 共用命名函数，后者不再必须传 --out；--out 仍可明确覆盖完整目录（此时由调用方负责命名）。测试默认就近保存，支持 OUTPUT_ROOT（单独测试）、TEST_OUTPUT_ROOT（正式 AUTO_TEST）或 Python --out/--output-root 显式覆盖；历史 checkpoint 仍能按 CKPT 或 TRAIN_RUN_DIR 测试，不移动旧文件。旧 train.py/test.py 是独立作者协议，保留原有平铺路径与匹配规则，不参与本次正式入口的层级改造。没有改变网络、训练预算、学习率或评价机制。
