@@ -62,6 +62,35 @@ def group(entries):
     # [原始第32行；def group(entries):]本行将当前函数的计算结果或状态返回调用方，同时结束该函数本次调用。若返回多个对象，调用方需要按对应顺序解包；返回张量不自动意味着复制、转移设备或解除计算图。结合上游表达式确定每个结果的语义、形状和类型，再检查下游如何消费这些结果。划分的单位是患者而不是独立切片，训练、验证、测试互斥；共享列表和哈希是可追溯依据。已列切片验证不自动等价于完整体，不能回退到测试集选择权重。正式数据加载约定训练为二维切片、测试为完整体，患者级清单隔离训练验证测试。共享数据根从项目根向上四级定位；类别标签为整数，图像和掩膜空间操作必须同步，不能因为路径或形状错误擅自换数据。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     return d
 # [原始第33行；def make_split(root,out,nval,seed):]本行定义函数入口，括号内为位置参数、默认参数或关键字参数；只有调用时才执行函数体。阅读时从调用者追踪实参，再顺着函数体确认输入输出及可能的副作用，尤其注意默认值是否被正式启动器覆盖。若属于类方法，首个 self 表示当前实例，参数和子模块通过它访问。划分的单位是患者而不是独立切片，训练、验证、测试互斥；共享列表和哈希是可追溯依据。已列切片验证不自动等价于完整体，不能回退到测试集选择权重。正式数据加载约定训练为二维切片、测试为完整体，患者级清单隔离训练验证测试。共享数据根从项目根向上四级定位；类别标签为整数，图像和掩膜空间操作必须同步，不能因为路径或形状错误擅自换数据。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
+# Synapse 恢复作者提供的两集合协议。train.txt 中的全部切片均参与训练；
+# test_vol.txt 是论文称为 validation 的12个完整病例。训练患者与评价患者不得重叠。
+# 这里不生成新划分，不读取独立验证H5，不需要原始CT来重组验证体。
+# 指纹来自服务器实际两个列表的原始字节，测试时重新计算以检测数据划分变更。
+def synapse_original_state(root):
+    tr,te,ls=syn_paths(root)
+    train=read_list(ls/'train.txt'); test=read_list(ls/'test_vol.txt')
+    g=group(train)
+    if len(g)!=18 or len(test)!=12:
+        raise ValueError(f'Synapse original protocol requires 18 train / 12 evaluation cases; found {len(g)} / {len(test)}')
+    if set(g)&set(test) or any(not re.fullmatch(r'case\d+',k) for k in test):
+        raise ValueError('Invalid Synapse train/evaluation patient lists')
+    for name in train:
+        p=tr/(name+'.npz')
+        if not p.is_file():raise FileNotFoundError(p)
+    for name in test:
+        p=te/(name+'.npy.h5')
+        if not p.is_file():raise FileNotFoundError(p)
+    sources={'train':sha(ls/'train.txt'),'test_vol':sha(ls/'test_vol.txt')}
+    # val_cases is deliberately empty here: these are disjoint TRAIN partitions
+    # used by historical raw-label audit, not the runtime validation alias.
+    s={'dataset':'Synapse','protocol':'original_18_12','train_cases':sorted(g),
+       'train_slices':train,'val_cases':[],'val_slices':[],
+       'test_cases':test,'evaluation_cases':test,'source_hashes':sources}
+    fp=hashlib.sha256(json.dumps(sources,sort_keys=True).encode()).hexdigest()
+    return s,fp
+
+# Legacy utilities below are retained solely for historical checkpoints and
+# explicit archival use. New Synapse training never invokes them.
 def make_split(root,out,nval,seed):
     # [原始第34行；def make_split(root,out,nval,seed):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。划分的单位是患者而不是独立切片，训练、验证、测试互斥；共享列表和哈希是可追溯依据。已列切片验证不自动等价于完整体，不能回退到测试集选择权重。正式数据加载约定训练为二维切片、测试为完整体，患者级清单隔离训练验证测试。共享数据根从项目根向上四级定位；类别标签为整数，图像和掩膜空间操作必须同步，不能因为路径或形状错误擅自换数据。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     tr,te,ls=syn_paths(root); train=read_list(ls/'train.txt'); test=read_list(ls/'test_vol.txt'); g=group(train)

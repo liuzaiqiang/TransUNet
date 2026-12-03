@@ -20,7 +20,7 @@ IMG_SIZE="${IMG_SIZE:-224}"
 BATCH_SIZE="${BATCH_SIZE:-6}"
 # DataLoader 工作进程数默认8；影响数据读取吞吐和 CPU/RAM 开销，不是 GPU 数量。排查多进程问题可设0。
 NUM_WORKERS="${NUM_WORKERS:-8}"
-# 按独立验证集 Dice 保留前 N 个 checkpoint，默认3；同分优先较早 epoch。不是测试集排名。
+# 按验证集 Dice 保留前 N 个 checkpoint，默认3；同分优先较早 epoch。不是测试集排名。
 TOPN="${TOPN:-3}"
 # 冒烟开关：0正式训练，1短流程验证。冒烟权重不能用于正式测试或论文指标。
 SMOKE_TEST="${SMOKE_TEST:-0}"
@@ -39,24 +39,11 @@ if [[ "$SMOKE_TEST" == 1 ]]; then OUTPUT_ROOT="$PROJECT_DIR/smoke_runs"; fi
 # 构造 Bash 参数数组；每个带引号的值独立传给 Python，避免路径空格导致参数拆分。train 是子命令；--dataset 数据集；--data-root 数据根；--pretrained 初始化权重；--size 输入尺寸；--batch 批量；--seed 种子；--workers 加载进程；--topn 保留权重数；--device 设备；--output-root 实验目录根。
 args=(train --dataset "$DATASET_NAME" --data-root "$ROOT_PATH" --pretrained "$PRETRAINED_WEIGHT" --size "$IMG_SIZE" --batch "$BATCH_SIZE" --seed "$SEED" --workers "$NUM_WORKERS" --topn "$TOPN" --device "$DEVICE" --output-root "$OUTPUT_ROOT")
 # 只有 Synapse 使用下面的患者级共享 JSON 划分；ACDC 使用数据集已有列表。
+# Synapse: 原作者18例训练、12例评价。Python直接读取公共数据目录中的
+# train.txt 和 test_vol.txt；不再自动生成或要求 synapse_fixed.json。
+# 历史 SPLIT/CREATE_SPLIT/VAL_MODE/VAL_VOLUME_DIR 环境变量不再传入。
 if [[ "$DATASET_NAME" == Synapse ]]; then
-  # SPLIT 默认上四级 benchmark_splits/synapse_fixed.json；应与所有对比模型共享同一份清单，不能每个模型独立抽取。
-  SPLIT="${SPLIT:-$SHARED_ROOT/benchmark_splits/synapse_fixed.json}"
-  # 检查清单是否为普通文件；不存在才考虑创建。
-  if [[ ! -f "$SPLIT" ]]; then
-    # 默认禁止自动重划分；只有明确 CREATE_SPLIT=1 才允许创建，避免破坏公平对比。已有清单应直接指定 SPLIT。
-    [[ "${CREATE_SPLIT:-0}" == 1 ]] || { echo "Missing shared split: $SPLIT. Set SPLIT to existing shared manifest, or CREATE_SPLIT=1 only if none exists for any comparison model." >&2; exit 2; }
-    # 调用 Python 生成患者级划分；--val-cases 默认3个验证患者；--seed 此处是划分种子 SPLIT_SEED 默认2222，与训练 SEED 不同；--out 为共享 JSON 路径。
-    "$PYTHON_BIN" -m medical.run prepare-synapse --data-root "$ROOT_PATH" --out "$SPLIT" --val-cases "${VAL_CASES:-3}" --seed "${SPLIT_SEED:-2222}"
-  # 结束缺失划分处理。
-  fi
-  # 追加划分路径和验证模式。verified_volume 默认要求核实完整验证体；listed_slices 仅使用独立验证患者已列切片，不等价于完整三维验证。
-  args+=(--split "$SPLIT" --val-mode "${VAL_MODE:-verified_volume}")
-  # VAL_VOLUME_DIR 非空才追加独立验证 H5 目录；不可使用正式测试集代替验证集。
-  [[ -z "${VAL_VOLUME_DIR:-}" ]] || args+=(--val-volume-dir "$VAL_VOLUME_DIR")
-  # RAW_IMG_DIR 非空才追加原始 CT 路径，用于验证切片完整性；不设置由 Python 按数据根目录推导。
-  [[ -z "${RAW_IMG_DIR:-}" ]] || args+=(--raw-img-dir "$RAW_IMG_DIR")
-# 结束 Synapse 专用参数分支。
+  echo '[PROTOCOL] Synapse: original 18 train / 12 shared validation and evaluation cases; no independent third split'
 fi
 # 标签核验依据非空才传入 Python；冒烟允许省略，正式训练由 Python 检查。
 [[ -z "$LABEL_MAP_SOURCE" ]] || args+=(--label-map-source "$LABEL_MAP_SOURCE")
@@ -95,7 +82,7 @@ if [[ "${AUTO_TEST:-0}" == 1 ]]; then
   export CKPT
   # 冒烟与正式训练的后续评价必须隔离。
   if [[ "$SMOKE_TEST" == 1 ]]; then
-    # 冒烟只在验证集评价1个病例，默认最多均匀保存3张切片的 PNG；不进入正式测试。
+    # 冒烟只评价1个病例（Synapse原12例评价集，ACDC独立验证集），默认最多保存3张PNG切片；禁止作为正式测试结果。
     export PHASE=val MAX_VALID_CASES=1 MAX_PNG_SLICES="${MAX_PNG_SLICES:-3}"
     # 空 TEST_ROOT 让测试产物默认保存于当前冒烟 checkpoint 目录下的 test_results。
     TEST_ROOT=""

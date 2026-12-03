@@ -435,9 +435,8 @@ validate_real_data() {
     echo '[SKIP] 真实数据集预检未启用；安装不会修改数据集或创建新划分。'
     return 0
   fi
-  local split="${SPLIT:-$SHARED_ROOT/benchmark_splits/synapse_fixed.json}"
-  local -a args=(--dataset Synapse --data-root "${SYNAPSE_ROOT:-$SHARED_ROOT/data/Synapse}" --split "$split" --val-mode "${VAL_MODE:-verified_volume}" --out "$RUN_LOG_DIR/synapse_preflight.json")
-  [[ -z "${VAL_VOLUME_DIR:-}" ]] || args+=(--val-volume-dir "$VAL_VOLUME_DIR")
+  # 原作者18/12协议直接使用数据集目录的两份原始清单。
+  local -a args=(--dataset Synapse --data-root "${SYNAPSE_ROOT:-$SHARED_ROOT/data/Synapse}" --out "$RUN_LOG_DIR/synapse_preflight.json")
   [[ -z "${RAW_IMG_DIR:-}" ]] || args+=(--raw-img-dir "$RAW_IMG_DIR")
   [[ "${AUDIT_RAW_LABELS:-0}" != 1 ]] || args+=(--audit-raw-labels)
   "$PY" -m medical.preflight "${args[@]}"
@@ -460,7 +459,7 @@ save_manifest() {
   echo "CONDA_BASE=$CONDA_BASE"; echo "CONDA_ENV_PREFIX=$ENV_PREFIX"
   printf '激活命令：source %q; conda activate %q\n' "$CONDA_BASE/etc/profile.d/conda.sh" "$ENV_PREFIX"
   if [[ ! -s "$PRETRAINED_WEIGHT" ]]; then echo '[WARNING] 正式训练仍缺官方NPZ。'; fi
-  if [[ "$CHECK_REAL_DATA" == 0 ]]; then echo '[WARNING] 真实数据未预检；正式训练前需独立验证及标签核验。'; fi
+  if [[ "$CHECK_REAL_DATA" == 0 ]]; then echo '[WARNING] 真实数据未预检；正式训练前需原始数据列表及标签核验。'; fi
   echo '未修改网络、训练代码、共享数据或既有环境；未自动启动正式训练。'
 }
 
