@@ -53,7 +53,10 @@ class TopNFlowTests(unittest.TestCase):
             for weight in out.glob('*.pth'):
                 q=torch.load(weight,map_location='cpu',weights_only=True)
                 self.assertEqual(q['config'],saved)
-            self.assertIn('[CONFIG] runtime=',Path(saved['log_file']).read_text())
+            train_log=Path(saved['log_file']).read_text()
+            self.assertIn('[CONFIG] runtime=',train_log)
+            self.assertEqual(train_log.count('[FILE_LOAD_OK] kind=PRETRAINED'),1)
+            self.assertIn('[FILE_CHECK_OK] kind=DATASET_INDEX',train_log)
             self.assertEqual([e for t,e,p,l in calls if t=='basic'],list(range(1,7)))
             self.assertEqual([e for t,e,p,l in calls if t=='full'],expected)
             self.assertTrue(all(p=='test' and l==0 for t,e,p,l in calls if t=='full'))
@@ -101,6 +104,10 @@ class TopNFlowTests(unittest.TestCase):
                 self.assertEqual(test_config['test_arguments']['checkpoint'],b.checkpoint)
                 self.assertEqual(test_config['test_runtime']['device'],'cpu')
                 self.assertEqual(test_config['config']['runtime'],saved['runtime'])
+                test_log=(Path(b.out)/'test.log').read_text()
+                self.assertIn('[FILE_LOAD_OK] kind=CHECKPOINT path=',test_log)
+                self.assertIn('[FILE_LOAD_OK] kind=CHECKPOINT_MODEL_STRICT',test_log)
+                self.assertIn('[FILE_LOAD_OK] kind=CHECKPOINT_INDEX',test_log)
             elif board:
                 self.assertEqual(board[0]['checkpoint'],'best.pth')
             else:

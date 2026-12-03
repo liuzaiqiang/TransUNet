@@ -10,7 +10,8 @@ import numpy as np
 # [原始第4行；模块顶层]本行引入模块或命名空间中的符号，导入时执行模块顶层初始化，并将名称绑定到当前作用域。它本身不代表执行一次神经网络前向；如果缺少依赖，会在进入后续计算之前失败。阅读时查找该名称的实际调用处，区分标准库、数值库、框架和仓库内部模块；不能仅凭导入名称推断该功能已参与模型。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
 import torch
 # [原始第5行；模块顶层]本行引入模块或命名空间中的符号，导入时执行模块顶层初始化，并将名称绑定到当前作用域。它本身不代表执行一次神经网络前向；如果缺少依赖，会在进入后续计算之前失败。阅读时查找该名称的实际调用处，区分标准库、数值库、框架和仓库内部模块；不能仅凭导入名称推断该功能已参与模型。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader,get_worker_info
+from .load_audit import audited_load,reset_load_audit
 # [原始第6行；模块顶层]本行引入模块或命名空间中的符号，导入时执行模块顶层初始化，并将名称绑定到当前作用域。它本身不代表执行一次神经网络前向；如果缺少依赖，会在进入后续计算之前失败。阅读时查找该名称的实际调用处，区分标准库、数值库、框架和仓库内部模块；不能仅凭导入名称推断该功能已参与模型。划分的单位是患者而不是独立切片，训练、验证、测试互斥；共享列表和哈希是可追溯依据。已列切片验证不自动等价于完整体，不能回退到测试集选择权重。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
 from .data import ROOT,DATA,PRETRAIN,NAMES,ACDC_NAMES,make_split,load_split,sha,Training,val_volumes,val_from_slices,h5_read,prep,resize,acdc_state,acdc_cases,ACDCTraining,synapse_original_state
 # [原始第7行；模块顶层]本行引入模块或命名空间中的符号，导入时执行模块顶层初始化，并将名称绑定到当前作用域。它本身不代表执行一次神经网络前向；如果缺少依赖，会在进入后续计算之前失败。阅读时查找该名称的实际调用处，区分标准库、数值库、框架和仓库内部模块；不能仅凭导入名称推断该功能已参与模型。权重转换必须核对来源键名、张量形状和排列；JAX卷积核常为HWIO而PyTorch为OIHW，线性核可能需要转置。官方初始化文件不能当成已经学会医学分割的完整模型。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
@@ -88,6 +89,12 @@ def seed_all(s):
 def worker_seed(i):
     # [原始第25行；def worker_seed(i):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     s=torch.initial_seed()%2**32;random.seed(s);np.random.seed(s)
+    # spawn 子进程不会继承日志处理器；fork 则沿用主进程日志。
+    info=get_worker_info()
+    log_file=getattr(info.dataset,'load_log_file',None) if info is not None else None
+    if log_file and not any(getattr(h,'baseFilename',None)==log_file for h in logging.getLogger().handlers):
+        logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s',
+                            handlers=[logging.StreamHandler(),logging.FileHandler(log_file,encoding='utf8')],force=True)
 # [原始第26行；def sync(d):]本行定义函数入口，括号内为位置参数、默认参数或关键字参数；只有调用时才执行函数体。阅读时从调用者追踪实参，再顺着函数体确认输入输出及可能的副作用，尤其注意默认值是否被正式启动器覆盖。若属于类方法，首个 self 表示当前实例，参数和子模块通过它访问。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
 def sync(d):
     # [原始第27行；def sync(d):]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
@@ -229,6 +236,7 @@ def record_candidate(out,entry,metrics):
 
 def train(a):
     # TopN仅限Synapse。ACDC即使收到外部TopN参数，也不启用。
+    reset_load_audit()
     launch_args=dict(vars(a))
     is_synapse=a.dataset=='Synapse'
     save_last=getattr(a,'save_last',0) if is_synapse else 0
@@ -262,7 +270,6 @@ def train(a):
     # [原始第91行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。权重转换必须核对来源键名、张量形状和排列；JAX卷积核常为HWIO而PyTorch为OIHW，线性核可能需要转置。官方初始化文件不能当成已经学会医学分割的完整模型。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     root=Path(a.data_root or DATA/a.dataset).resolve();pre=Path(a.pretrained or DEFAULT_PRETRAIN).resolve()
     # [原始第92行；def train(a):]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。权重转换必须核对来源键名、张量形状和排列；JAX卷积核常为HWIO而PyTorch为OIHW，线性核可能需要转置。官方初始化文件不能当成已经学会医学分割的完整模型。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-    if not a.random_init and not pre.is_file():raise FileNotFoundError(f'Official pretrained weights required: {pre}')
     # [原始第93行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。权重转换必须核对来源键名、张量形状和排列；JAX卷积核常为HWIO而PyTorch为OIHW，线性核可能需要转置。官方初始化文件不能当成已经学会医学分割的完整模型。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     c=dict(dataset=a.dataset,data_root=str(root),split=str(Path(a.split).resolve()) if a.split else None,val_volume_dir=str(Path(a.val_volume_dir).resolve()) if a.val_volume_dir else None,raw_img_dir=str(Path(a.raw_img_dir or root/'Abdomen/RawData/TrainSet/img').resolve()),size=a.size,classes=9 if a.dataset=='Synapse' else 4,model='R50-ViT-B_16',n_skip=3,patch=16,seed=a.seed,batch=a.batch,lr=lr,workers=a.workers,amp=a.amp,smoke=a.smoke,git=gitsha(),torch=str(torch.__version__),optimizer='SGD',momentum=.9,weight_decay=.0001,loss='0.5 CE + 0.5 original squared Dice including background',scheduler='original polynomial power 0.9 after optimizer update',selection='validation Dice only; earliest epoch wins ties',device=str(d),pretrained=str(pre) if not a.random_init else None)
     # [原始第94行；def train(a):]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
@@ -275,7 +282,21 @@ def train(a):
     if a.dataset=='Synapse':
         c['synapse_protocol']='original_18_12'
         c['selection']='shared 12-case evaluation Dice; earliest epoch wins ties; not independent test'
-    s,fp=state(c);c['split_sha256']=fp;c['val_mode']=val_mode
+    # 在读取文件前创建原有实验目录和训练日志，以保留初始化失败信息。
+    out=Path(a.out).expanduser().resolve() if a.out else training_path(a,ROOT)
+    c['budget_kind']=budget_kind;c['budget_value']=budget_value
+    out.mkdir(parents=True,exist_ok=False);c['run_dir']=str(out);c['run_id']=out.name;c['log_file']=log_setup(out,'train',c)
+    logging.info('[FILE_CHECK_START] dataset=%s root=%s pretrained=%s',a.dataset,root,pre)
+    if not a.random_init and not pre.is_file():
+        logging.error('[FILE_LOAD_FAILED] kind=PRETRAINED path=%s reason=missing_file',pre)
+        raise FileNotFoundError(f'Official pretrained weights required: {pre}')
+    try:
+        s,fp=state(c)
+    except Exception:
+        logging.exception('[FILE_CHECK_FAILED] kind=DATASET_INDEX root=%s',root)
+        raise
+    logging.info('[FILE_CHECK_OK] kind=DATASET_INDEX root=%s split_sha256=%s (listed paths checked, not sample contents)',root,fp)
+    c['split_sha256']=fp;c['val_mode']=val_mode
     if a.dataset=='Synapse':
         c['source_list_hashes']=s['source_hashes']
         c['train_case_count']=len(s['train_cases']);c['train_slice_count']=len(s['train_slices'])
@@ -283,6 +304,7 @@ def train(a):
     # [原始第96行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。读取后需确认图像、标签对应且有限；连续图像插值与离散整数掩膜插值应区别。训练增强使用同步几何变换，测试不应随机增强；数据文件句柄在读取后及时关闭。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     tr=Training('Synapse',root/'train_npz',s['train_slices'],a.size,True) if a.dataset=='Synapse' else ACDCTraining(s['train'],a.size)
     # [原始第97行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
+    tr.load_log_file=c['log_file']
     loader=DataLoader(tr,batch_size=a.batch,shuffle=True,num_workers=a.workers,pin_memory=d.type=='cuda',worker_init_fn=worker_seed,generator=torch.Generator().manual_seed(a.seed))
     # [原始第98行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     steps=len(loader);budget=budget_value*steps if budget_kind=='epochs' else budget_value
@@ -293,9 +315,6 @@ def train(a):
     # Verify validation exists without opening test contents.
     # [原始第102行；def train(a):]这是一处循环控制，冒号后的缩进块会按迭代对象或条件重复执行。循环变量的取值决定每次处理的是哪个层、类别、病例或批次；应检查边界、顺序和累计状态，不能误认为整个循环只执行一次。若内部有参数更新或文件写入，要以实际迭代次数估算其开销。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     # [原始第105行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-    out=Path(a.out).expanduser().resolve() if a.out else training_path(a,ROOT)
-    # [原始第106行；def train(a):]本行涉及文件系统或序列化状态，路径、文件格式及读写模式决定实际访问对象。读取时应核对数据来源和键名，写入时关注目录是否存在、覆盖风险以及异常退出留下的临时文件。文件存在本身不能证明数据内容、权重语义或实验协议正确。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-    out.mkdir(parents=True,exist_ok=False);c['run_dir']=str(out);c['run_id']=out.name;c['log_file']=log_setup(out,'train',c)
     c['launch_arguments']=launch_args;c['runtime']=runtime_metadata(d)
     c['launcher_settings']={k.removeprefix('TRANSUNET_'):os.environ[k] for k in ('TRANSUNET_AUTO_TEST','TRANSUNET_SAVE_PNG','TRANSUNET_TEST_OUTPUT_ROOT') if k in os.environ}
     dump(out/'config.json',c)
@@ -306,7 +325,17 @@ def train(a):
         logging.info('Prechecked validation case %s shape=%s',name,x.shape)
         del x,y
     # [原始第108行；def train(a):]本行涉及文件系统或序列化状态，路径、文件格式及读写模式决定实际访问对象。读取时应核对数据来源和键名，写入时关注目录是否存在、覆盖风险以及异常退出留下的临时文件。文件存在本身不能证明数据内容、权重语义或实验协议正确。权重转换必须核对来源键名、张量形状和排列；JAX卷积核常为HWIO而PyTorch为OIHW，线性核可能需要转置。官方初始化文件不能当成已经学会医学分割的完整模型。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-    m=build(c);pr=load_pretrained(m,pre) if not a.random_init else {'status':'RANDOM_INIT_SMOKE_ONLY'};dump(out/'pretrain_audit.json',pr);m=m.to(d)
+    m=build(c)
+    if a.random_init:
+        pr={'status':'RANDOM_INIT_SMOKE_ONLY'}
+        logging.info('[FILE_LOAD_SKIPPED] kind=PRETRAINED reason=random_init_smoke')
+    else:
+        logging.info('[FILE_LOAD_START] kind=PRETRAINED path=%s',pre)
+        with audited_load('PRETRAINED',pre):
+            pr=load_pretrained(m,pre)
+        logging.info('[PRETRAIN_AUDIT] loaded_numel=%s total_numel=%s loaded_fraction=%s sha256=%s',
+                     pr.get('loaded_numel'),pr.get('total_numel'),pr.get('loaded_fraction'),pr.get('sha256'))
+    dump(out/'pretrain_audit.json',pr);m=m.to(d)
     # [原始第109行；def train(a):]本行涉及文件系统或序列化状态，路径、文件格式及读写模式决定实际访问对象。读取时应核对数据来源和键名，写入时关注目录是否存在、覆盖风险以及异常退出留下的临时文件。文件存在本身不能证明数据内容、权重语义或实验协议正确。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     logging.info('params=%s',sum(p.numel() for p in m.parameters()));dump(out/'complexity.json',dict(params=sum(p.numel() for p in m.parameters()),trainable_params=sum(p.numel() for p in m.parameters() if p.requires_grad),macs=None,reason='Run medical.profile separately'))
     # [原始第110行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。训练以交叉熵与平方分母Dice各半构成目标，SGD依据梯度更新，混合精度可选。损失值与测试二值Dice不同；梯度计算、参数更新和学习率步进的顺序不能随意互换。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
@@ -320,6 +349,8 @@ def train(a):
     while it<budget:
         # [原始第113行；def train(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
         epoch+=1;m.train();t=time.perf_counter();sums=np.zeros(3);n=0
+        # 每轮无放回采样；非持久化worker在首轮读取实际训练文件时记录成功，后续仅记录失败。
+        tr.report_loads=(epoch==1)
         # [原始第114行；def train(a):]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
         if d.type=='cuda':torch.cuda.reset_peak_memory_stats(d)
         # [原始第115行；def train(a):]这是一处循环控制，冒号后的缩进块会按迭代对象或条件重复执行。循环变量的取值决定每次处理的是哪个层、类别、病例或批次；应检查边界、顺序和累计状态，不能误认为整个循环只执行一次。若内部有参数更新或文件写入，要以实际迭代次数估算其开销。实验训练记录实际配置与迭代预算，独立验证Dice用于保留候选权重，最佳指针用于随后测试。相同超参数的多次运行须有不同目录，不能覆盖已有科研记录。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
@@ -447,7 +478,7 @@ def train(a):
 
 # [原始第142行；def test(a):]本行定义函数入口，括号内为位置参数、默认参数或关键字参数；只有调用时才执行函数体。阅读时从调用者追踪实参，再顺着函数体确认输入输出及可能的副作用，尤其注意默认值是否被正式启动器覆盖。若属于类方法，首个 self 表示当前实例，参数和子模块通过它访问。推理逐切片得到类别分数，取最大类并恢复原尺寸，再合为三维体；不进行反向传播。评价先保存数值和无损预测，绘图是后续工作，不会改变正式测试范围。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
 def test(a):
-    # [原始第143行；def test(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。推理逐切片得到类别分数，取最大类并恢复原尺寸，再合为三维体；不进行反向传播。评价先保存数值和无损预测，绘图是后续工作，不会改变正式测试范围。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
+    reset_load_audit()
     d=torch.device(a.device)
     # [原始第144行；def test(a):]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。推理逐切片得到类别分数，取最大类并恢复原尺寸，再合为三维体；不进行反向传播。评价先保存数值和无损预测，绘图是后续工作，不会改变正式测试范围。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     if d.type=='cuda' and not torch.cuda.is_available():raise RuntimeError('CUDA unavailable')
@@ -456,7 +487,12 @@ def test(a):
     # [原始第146行；def test(a):]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。推理逐切片得到类别分数，取最大类并恢复原尺寸，再合为三维体；不进行反向传播。评价先保存数值和无损预测，绘图是后续工作，不会改变正式测试范围。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     if a.overlay:check_overlay()
     # [原始第147行；def test(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。推理逐切片得到类别分数，取最大类并恢复原尺寸，再合为三维体；不进行反向传播。评价先保存数值和无损预测，绘图是后续工作，不会改变正式测试范围。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-    path=Path(a.checkpoint).resolve();q=torch.load(path,map_location='cpu',weights_only=True);c=q['config']
+    path=Path(a.checkpoint).resolve()
+    out=Path(a.out).expanduser().resolve() if a.out else test_path(path,a.phase,getattr(a,'output_root',None))
+    out.mkdir(parents=True,exist_ok=False);log_file=log_setup(out,a.phase,{})
+    logging.info('[FILE_LOAD_START] kind=CHECKPOINT path=%s',path)
+    with audited_load('CHECKPOINT',path):
+        q=torch.load(path,map_location='cpu',weights_only=True);c=q['config']
     # [原始第148行；def test(a):]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。推理逐切片得到类别分数，取最大类并恢复原尺寸，再合为三维体；不进行反向传播。评价先保存数值和无损预测，绘图是后续工作，不会改变正式测试范围。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     if c['dataset']!=a.dataset:raise ValueError('Dataset mismatch')
     # [原始第149行；def test(a):]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。推理逐切片得到类别分数，取最大类并恢复原尺寸，再合为三维体；不进行反向传播。评价先保存数值和无损预测，绘图是后续工作，不会改变正式测试范围。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
@@ -465,22 +501,34 @@ def test(a):
     if a.phase=='test':
         # 允许对任一仍在榜单的权重进行独立制图/复测，不限榜首。
         allowed=set()
-        if (path.parent/'best.json').is_file():allowed.add(json.loads((path.parent/'best.json').read_text())['checkpoint'])
-        if c['dataset']=='Synapse' and (path.parent/'topn.json').is_file():allowed.update(e['checkpoint'] for e in json.loads((path.parent/'topn.json').read_text()))
+        if (path.parent/'best.json').is_file():
+            with audited_load('CHECKPOINT_INDEX',path.parent/'best.json'):
+                allowed.add(json.loads((path.parent/'best.json').read_text())['checkpoint'])
+        if c['dataset']=='Synapse' and (path.parent/'topn.json').is_file():
+            with audited_load('CHECKPOINT_INDEX',path.parent/'topn.json'):
+                allowed.update(e['checkpoint'] for e in json.loads((path.parent/'topn.json').read_text()))
         # 允许手动测试SAVE_LAST=1生成的last，兼容旧实验的last.json。
         if c.get('synapse_protocol')=='original_18_12' and (path.parent/'last.json').is_file():
-            allowed.add(json.loads((path.parent/'last.json').read_text())['checkpoint'])
+            with audited_load('CHECKPOINT_INDEX',path.parent/'last.json'):
+                allowed.add(json.loads((path.parent/'last.json').read_text())['checkpoint'])
         if path.name not in allowed:raise ValueError('Test requires a retained TopN/best or fixed-budget last checkpoint')
         if c.get('synapse_protocol')=='original_18_12':
             logging.warning('Synapse val/test share the original 12 cases; best-selected scores are not independent test scores')
     # [原始第151行；def test(a):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-    s,fp=state(c)
-    # [原始第152行；def test(a):]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-    if fp!=c['split_sha256']:raise ValueError('Split fingerprint changed')
+    try:
+        s,fp=state(c)
+        if fp!=c['split_sha256']:raise ValueError('Split fingerprint changed')
+    except Exception:
+        logging.exception('[FILE_CHECK_FAILED] kind=DATASET_INDEX root=%s',c['data_root'])
+        raise
+    logging.info('[FILE_CHECK_OK] kind=DATASET_INDEX root=%s split_sha256=%s',c['data_root'],fp)
     # [原始第153行；def test(a):]这行把已读权重写入注册参数或调用权重恢复过程，属于状态变更，不是普通的特征赋值。原地复制要求来源和目标形状兼容，并遵守正确的轴顺序；通常应在无梯度作用域执行。严格加载能够暴露键名不符，不应使用宽松选项掩盖不同模型结构。权重转换必须核对来源键名、张量形状和排列；JAX卷积核常为HWIO而PyTorch为OIHW，线性核可能需要转置。官方初始化文件不能当成已经学会医学分割的完整模型。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     c=dict(c)
     if c.get('synapse_protocol')=='original_18_12' and path.name=='last.pth':c['selection']='fixed_training_budget; shared 12-case evaluation (not independent)'
-    m=build(c);m.load_state_dict(q['model'],strict=True);m=m.to(d);out=Path(a.out).expanduser().resolve() if a.out else test_path(path,a.phase,getattr(a,'output_root',None));out.mkdir(parents=True,exist_ok=False);log_file=log_setup(out,a.phase,c);print('RUN_DIR='+str(out),flush=True);test_config=dict(config=c,checkpoint=str(path),checkpoint_sha256=sha_file(path),epoch=q['epoch'],val_dice=q['val_dice'],phase=a.phase,run_dir=str(out),log_file=log_file,
+    m=build(c)
+    with audited_load('CHECKPOINT_MODEL_STRICT',path):
+        m.load_state_dict(q['model'],strict=True)
+    m=m.to(d);print('RUN_DIR='+str(out),flush=True);test_config=dict(config=c,checkpoint=str(path),checkpoint_sha256=sha_file(path),epoch=q['epoch'],val_dice=q['val_dice'],phase=a.phase,run_dir=str(out),log_file=log_file,
                      test_arguments=dict(vars(a)),test_runtime=runtime_metadata(d))
     dump(out/'test_config.json',test_config)
     log_config('TEST CONFIG',test_config)
