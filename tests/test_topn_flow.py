@@ -40,7 +40,7 @@ class TopNFlowTests(unittest.TestCase):
                                ('load_pretrained',lambda *a:{'mock':True}),('evaluate',evaluate)]:
                 stack.enter_context(patch.object(run,name,value))
             a=SimpleNamespace(dataset=dataset,data_root=str(root),split=None,val_volume_dir=None,raw_img_dir=None,
-                 label_map_source='synthetic test only',pretrained=str(pre),out=str(out),size=8,batch=2,lr=.01,
+                 pretrained=str(pre),out=str(out),size=8,batch=2,lr=.01,
                  seed=1234,workers=0,device='cpu',topn=2,topn_enabled=enabled,topn_dice_threshold=threshold,
                  amp=False,smoke=False,random_init=False,max_batches=0,epochs=6,iterations=None,save_last=save_last)
             run.train(a)

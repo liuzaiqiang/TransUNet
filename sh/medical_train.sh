@@ -34,8 +34,6 @@ NUM_WORKERS="${NUM_WORKERS:-8}"
 # TopN参数仅由Synapse入口设置；ACDC不读取或传递。
 # 冒烟开关：0正式训练，1短流程验证。冒烟权重不能用于正式测试或论文指标。
 SMOKE_TEST="${SMOKE_TEST:-0}"
-# 标签语义核验依据，默认空。正式训练要求非空，例如已核验报告路径；字符串非空并不自动证明标签映射正确。
-LABEL_MAP_SOURCE="${LABEL_MAP_SOURCE:-}"
 # 正式训练产物根目录默认项目内 model_pth，与上四级公共预训练权重目录分开；后续按实际超参数逐层拼接。
 OUTPUT_ROOT="${OUTPUT_ROOT:-$PROJECT_DIR/model_pth}"
 # 遍历四个布尔开关，未显式配置的 AUTO_TEST 默认0、SAVE_PNG 默认1、USE_AMP 默认0。
@@ -64,7 +62,6 @@ if [[ "$DATASET_NAME" == Synapse ]]; then
   echo '[PROTOCOL] Synapse: original 18 train / 12 shared validation and evaluation cases; no independent third split'
 fi
 # 标签核验依据非空才传入 Python；冒烟允许省略，正式训练由 Python 检查。
-[[ -z "$LABEL_MAP_SOURCE" ]] || args+=(--label-map-source "$LABEL_MAP_SOURCE")
 # BASE_LR 非空才传 --lr；否则使用 Python 自动缩放值，例如 batch6 对应0.0025。显式值优先。
 [[ -z "${BASE_LR:-}" ]] || args+=(--lr "$BASE_LR")
 # MAX_EPOCHS 非空才传 --epochs；epoch 表示遍历一次训练集，实际迭代预算为轮数乘 DataLoader 长度。

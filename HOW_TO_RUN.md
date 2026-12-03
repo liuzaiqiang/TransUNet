@@ -26,8 +26,6 @@ Synapse 恢复原作者18个训练病例、12个评价病例。直接使用上�
 ```bash
 python -m medical.preflight --dataset Synapse --out synapse_preflight.json
 SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 BATCH_SIZE=6 bash sh/start_train_synapse.sh
-# 标签语义核验后再填写真实依据（路径字符串不代表实际核验）。
-export LABEL_MAP_SOURCE=/实际标签映射证据
 MAX_ITERATIONS=14000 BATCH_SIZE=6 BASE_LR=0.0025 bash sh/start_train_synapse.sh
 # 单独评价最佳权重
 TRAIN_RUN_DIR=/实际训练目录 bash sh/start_test_synapse.sh
@@ -42,7 +40,7 @@ CKPT=/实际训练目录/epoch_247_dice_78.9100_hd95_28.1200.pth bash sh/start_t
 python -m medical.preflight --dataset ACDC --out benchmark_splits/acdc_preflight.json
 SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 BATCH_SIZE=6 bash sh/start_train_acdc.sh
 # 确认真实模型与数据冒烟通过后：
-LABEL_MAP_SOURCE=/已核验标签依据 MAX_ITERATIONS=20000 BATCH_SIZE=6 BASE_LR=0.0025 bash sh/start_train_acdc.sh
+MAX_ITERATIONS=20000 BATCH_SIZE=6 BASE_LR=0.0025 bash sh/start_train_acdc.sh
 PHASE=val CKPT=/实际验证best权重.pth bash sh/start_test_acdc.sh
 CKPT=/实际验证best权重.pth SAVE_PNG=0 bash sh/start_test_acdc.sh
 ```
@@ -62,8 +60,7 @@ Synapse 使用原始18/12两份TXT列表，不需要共享JSON。
 ```bash
 export BATCH_SIZE=6 CUDA_VISIBLE_DEVICES=0
 SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 bash sh/start_train_synapse.sh
-# 确认冒烟训练和验证图均成功；正式训练必须提供实际标签语义证据
-export LABEL_MAP_SOURCE=/实际标签映射核验依据
+# 确认冒烟训练和验证图均成功；正式训练无需额外标签来源参数。
 MAX_ITERATIONS=14000 bash sh/start_train_synapse.sh
 # ACDC 使用独立的现有列表
 SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 AUTO_TEST=1 SAVE_PNG=1 bash sh/start_train_acdc.sh
@@ -132,7 +129,7 @@ CKPT=/实际实验目录/epoch_247_dice_84.7916_hd95_12.4443.pth SAVE_PNG=1 bash
 bash sh/run_seed_queue.sh synapse 2222 3407 5678
 # 每个种子训练完成后自动测试对应最佳权重，再运行下一个种子
 AUTO_TEST=1 CUDA_DEVICE=0 bash sh/run_seed_queue.sh acdc 2222 3407 5678
-# 后台执行整个队列；沿用已配置的环境、数据和标签映射依据
+# 后台执行整个队列；沿用已配置的环境和数据
 mkdir -p logs
 nohup env CUDA_DEVICE=0 bash sh/run_seed_queue.sh synapse 2222 3407 5678 > "logs/queue_launch_$(date +%Y%m%d_%H%M%S).log" 2>&1 < /dev/null &
 # 失败后继续后续种子（最终若有失败仍返回非零）
@@ -140,7 +137,7 @@ CONTINUE_ON_ERROR=1 bash sh/run_seed_queue.sh synapse 2222 3407 5678
 ```
 
 - 默认 AUTO_TEST=0；仅ACDC可设AUTO_TEST=1，等待该种子的训练及自动测试结束。Synapse始终只等待训练（含入榜完整评价），旧命令即使传AUTO_TEST=1也不触发训练后测试。若Synapse门槛过高则可能空榜，SAVE_LAST=1可保留最后一轮，默认0不保存。
-- 每次启动均使用独立 SEED，其他环境变量（如 BATCH_SIZE、MAX_EPOCHS、BASE_LR、TOPN、LABEL_MAP_SOURCE、CONDA_BASE、CONDA_ENV_PREFIX 等）继承当前配置。Synapse TopN 不作用于 ACDC。CUDA_VISIBLE_DEVICES 优先于 CUDA_DEVICE。
+- 每次启动均使用独立 SEED，其他环境变量（如 BATCH_SIZE、MAX_EPOCHS、BASE_LR、TOPN、CONDA_BASE、CONDA_ENV_PREFIX 等）继承当前配置。Synapse TopN 不作用于 ACDC。CUDA_VISIBLE_DEVICES 优先于 CUDA_DEVICE。
 - 队列默认失败即停，CONTINUE_ON_ERROR=1 才继续。启动前校验全部种子的整数格式和 NumPy 取值范围，允许重复种子（如 2222 2222 3407），不去重，逐次独立训练。要求 Linux util-linux 的 setsid；通过独立进程组停止当前任务。
 - 项目 logs/seed_queue_数据集_时间_随机.log 为队列日志；同名 .d/ 存放 queue.pid、active.pid（运行期间）、state.txt、status.tsv、seed_种子_年月日_时分秒.log（每次实际启动时取秒级时间戳；仅在同秒重名时等待下一秒，不覆盖）。状态表按执行顺序记录每次任务的退出码、起止时间、训练目录与控制台日志。原单次训练日志、超参数目录和 checkpoint-local test_results 保持不变。
 - 停止队列用 kill -TERM 队列PID（查看 queue.pid），信号会转发给当前任务进程组。不要用 kill -9 停队列，因为无法执行清理。

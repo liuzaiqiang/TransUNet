@@ -31,7 +31,7 @@ export SPLIT="$PWD/benchmark_splits/synapse_fixed.json"
 export VAL_VOLUME_DIR=/实际独立验证H5目录
 python -m medical.preflight --dataset Synapse --split "$SPLIT" --val-volume-dir "$VAL_VOLUME_DIR" --audit-raw-labels --out benchmark_splits/synapse_preflight.json
 ```
-无验证H5时删除VAL_VOLUME_DIR参数/变量，程序需原始CT目录验证切片完整性；不回退test_vol。标签映射核验后再设置LABEL_MAP_SOURCE为可追溯证据，例如通过的审计报告路径。路径文字不代表真实核验已经通过。真实训练前：
+无验证H5时删除VAL_VOLUME_DIR参数/变量，程序需原始CT目录验证切片完整性；不回退test_vol。标签映射可独立核验，训练无需额外标签来源参数。真实训练前：
 
 ```bash
 SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 BATCH_SIZE=6 bash sh/start_train_synapse.sh
@@ -39,7 +39,6 @@ SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 BATCH_SIZE=6 bash sh/start_train_synapse.sh
 查看smoke_runs/Synapse下的best.json并指定相应权重，`PHASE=val CKPT=/实际smoke权重.pth SAVE_PNG=1 bash sh/start_test_synapse.sh`；smoke不能进入正式测试。确认无错误、真实训练batch显存充足后，正式训练：
 
 ```bash
-export LABEL_MAP_SOURCE=/已通过的标签映射证据
 MAX_ITERATIONS=14000 BATCH_SIZE=6 BASE_LR=0.0025 bash sh/start_train_synapse.sh
 # 或按原始代码150轮预算（与MAX_ITERATIONS互斥）：
 # MAX_EPOCHS=150 BATCH_SIZE=6 BASE_LR=0.0025 bash sh/start_train_synapse.sh
@@ -54,7 +53,7 @@ CKPT=/实际验证best权重.pth SAVE_PNG=0 bash sh/start_test_synapse.sh
 python -m medical.preflight --dataset ACDC --out benchmark_splits/acdc_preflight.json
 SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 BATCH_SIZE=6 bash sh/start_train_acdc.sh
 # 确认真实模型与数据冒烟通过后：
-LABEL_MAP_SOURCE=/已核验标签依据 MAX_ITERATIONS=20000 BATCH_SIZE=6 BASE_LR=0.0025 bash sh/start_train_acdc.sh
+MAX_ITERATIONS=20000 BATCH_SIZE=6 BASE_LR=0.0025 bash sh/start_train_acdc.sh
 PHASE=val CKPT=/实际验证best权重.pth bash sh/start_test_acdc.sh
 CKPT=/实际验证best权重.pth SAVE_PNG=0 bash sh/start_test_acdc.sh
 ```
