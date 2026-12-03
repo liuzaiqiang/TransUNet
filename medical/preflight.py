@@ -41,11 +41,15 @@ def raw_audit(root,split,raw_root):
 
 def main():
     from .data import acdc_state, acdc_read, acdc_cases
-    p=argparse.ArgumentParser();p.add_argument('--dataset',required=True,choices=['Synapse','ACDC']);p.add_argument('--data-root');p.add_argument('--split');p.add_argument('--val-volume-dir');p.add_argument('--raw-img-dir');p.add_argument('--audit-raw-labels',action='store_true');p.add_argument('--raw-root');p.add_argument('--out',required=True);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--dataset',required=True,choices=['Synapse','ACDC']);p.add_argument('--data-root');p.add_argument('--split');p.add_argument('--val-volume-dir');p.add_argument('--val-mode',choices=['verified_volume','listed_slices'],default='verified_volume');p.add_argument('--raw-img-dir');p.add_argument('--audit-raw-labels',action='store_true');p.add_argument('--raw-root');p.add_argument('--out',required=True);a=p.parse_args()
     root=Path(a.data_root or DATA/a.dataset).resolve();r={'dataset':a.dataset,'root':str(root),'status':'PASS','partitions':{},'warnings':[]}
     if a.dataset=='Synapse':
+        if not a.split:raise ValueError('--split required for Synapse')
+        if a.val_volume_dir and a.val_mode=='listed_slices':raise ValueError('Conflicting validation modes')
+        r['validation_scope']=a.val_mode
+        if a.val_mode=='listed_slices':r['warnings'].append('Patient-held-out listed slices only; complete depth not independently established; validation surface distances disabled')
         s=load_split(root,a.split);r['split_sha256']=sha(a.split);k=9
-        its={'train':((id,*npz_read(root/'train_npz'/(id+'.npz'))) for id in s['train_slices']),'val':val_volumes(root,s,a.val_volume_dir) if a.val_volume_dir else val_from_slices(root,s,a.raw_img_dir or root/'Abdomen/RawData/TrainSet/img'),'test':((id,*h5_read(root/'test_vol_h5'/(id+'.npy.h5'))) for id in s['test_cases'])}
+        its={'train':((id,*npz_read(root/'train_npz'/(id+'.npz'))) for id in s['train_slices']),'val':val_volumes(root,s,a.val_volume_dir) if a.val_volume_dir else val_from_slices(root,s,a.raw_img_dir or root/'Abdomen/RawData/TrainSet/img',listed_only=a.val_mode=='listed_slices'),'test':((id,*h5_read(root/'test_vol_h5'/(id+'.npy.h5'))) for id in s['test_cases'])}
         if a.audit_raw_labels:r['label_audit']=raw_audit(root,s,a.raw_root or root/'Abdomen/RawData');r['status']=r['label_audit']['status']
         else:r['warnings'].append('Semantic mapping not independently established')
     else:

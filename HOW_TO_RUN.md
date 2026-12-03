@@ -1,14 +1,14 @@
 # 操作指南（先验收，后正式训练）
 
 ## 1. 安装
-解压ZIP，进入目标本地TransUNet仓库，确认分支codex_deal_1与HEAD 02ef0010b36eb8328b5e689eadaf613602edf9b8。不要reset覆盖修改。
+当前分支已包含全部补丁，直接拉取即可，**不要再运行旧版 install_patch.py**。
 
 ```bash
-python /实际解压目录/TransUNet_reproduction_patch/install_patch.py --repo "$PWD"
-python /实际解压目录/TransUNet_reproduction_patch/install_patch.py --repo "$PWD" --apply
+git switch codex_deal_1
+git pull --ff-only origin codex_deal_1
 git status --short
 ```
-安装器不提交不推送，拒绝冲突。使用已有兼容PyTorch虚拟环境或独立环境；不要将旧torch 1.4安装到EMCAD环境。缺失依赖按需安装：`python -m pip install -r requirements-medical.txt`（建议独立环境）。`python -m tests.test_adapter`验证合成流程。原仓库README的2026年2月说明指出Google ViT原地址可能失效，作者备用目录：https://drive.google.com/drive/folders/1ACJEoTp-uqfFJ73qS3eUObQh52nGuzCd 。
+使用已有兼容PyTorch虚拟环境或独立环境；不要将旧torch 1.4安装到EMCAD环境。缺失依赖按需安装：`python -m pip install -r requirements-medical.txt`（建议独立环境）。`python -m tests.test_adapter`验证合成流程。原仓库README的2026年2月说明指出Google ViT原地址可能失效，作者备用目录：https://drive.google.com/drive/folders/1ACJEoTp-uqfFJ73qS3eUObQh52nGuzCd 。
 
 ```bash
 export PRETRAINED_WEIGHT="$(realpath ../../../../pretrained_pth)/vit_checkpoint/imagenet21k/R50+ViT-B_16.npz"
@@ -31,7 +31,7 @@ export SPLIT="$PWD/benchmark_splits/synapse_fixed.json"
 export VAL_VOLUME_DIR=/实际独立验证H5目录
 python -m medical.preflight --dataset Synapse --split "$SPLIT" --val-volume-dir "$VAL_VOLUME_DIR" --audit-raw-labels --out benchmark_splits/synapse_preflight.json
 ```
-无验证H5时删除VAL_VOLUME_DIR参数/变量，程序需原始CT目录验证切片完整性；不回退test_vol。标签映射核验后再设置LABEL_MAP_SOURCE为可追溯证据，例如通过的审计报告路径。路径文字不代表真实核验已经通过。真实训练前：
+无验证H5时删除VAL_VOLUME_DIR参数/变量，默认需原始CT目录验证切片完整性；不回退test_vol。若确实只有预处理NPZ，可显式使用 VAL_MODE=listed_slices（preflight 对应 --val-mode listed_slices）；验证仅基于固定独立患者的连续已列切片，禁算验证HD95，不能称为已核实完整三维体。所有对比模型需采用同一验证协议。标签映射核验后再设置LABEL_MAP_SOURCE为可追溯证据，例如通过的审计报告路径。路径文字不代表真实核验已经通过。真实训练前：
 
 ```bash
 SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 BATCH_SIZE=6 bash sh/start_train_synapse.sh
@@ -65,4 +65,28 @@ CKPT=/实际验证best权重.pth SAVE_PNG=0 bash sh/start_test_acdc.sh
 ```bash
 python -m medical.compare --dataset Synapse --sample case0008:20 --model TransUNet=/实际测试predictions --model EMCAD=/实际EMCAD预测目录 --out comparison.pdf
 ```
-支持多个--sample与--model。要求各模型有匹配的原图、GT及预测；EMCAD NIfTI读取需要SimpleITK；此前U-Net NPZ如果没有image键，需要重新导出原图证据后才可比较。对比工具未联调。真实PNG可用SAVE_PNG=1；默认保存无损体数据以节约制图时间。未支持完整断点续训、自动后台PID、真实spacing、NIfTI写入、概率图、切片级指标和批量汇总工具。测试summary中的距离是网格单位，不可直接作为毫米。若使用其他模型旧评价规则，须统一重评。
+支持多个--sample与--model。要求各模型有匹配的原图、GT及预测；EMCAD NIfTI读取需要SimpleITK；此前U-Net NPZ如果没有image键，需要重新导出原图证据后才可比较。对比工具未联调。测试默认 SAVE_PNG=1，同时保存无损体和 PNG；设置 SAVE_PNG=0 只保存无损体。可用 PNG_STRIDE=5 或 MAX_PNG_SLICES=3 仅控制制图数量，不改变测试评价范围。未支持完整断点续训、自动后台PID、真实spacing、NIfTI写入、概率图、切片级指标和批量汇总工具。测试summary中的距离是网格单位，不可直接作为毫米。若使用其他模型旧评价规则，须统一重评。
+
+## 5. 快速部署（当前远程分支优先）
+先激活已工作的 CUDA PyTorch 环境（建议 PyTorch 2.x，避免覆盖 EMCAD 的依赖），按缺失项安装 requirements-medical.txt，染色库固定为 EMCAD 的 0.3.4。
+项目上四级的 benchmark_splits/synapse_fixed.json 是共享清单默认位置。如果已存在其他统一清单，必须通过 SPLIT 指定，不可重新抽取。只有确实不存在任何已确定清单时才设置 CREATE_SPLIT=1（默认3个独立验证患者、seed=2222）。
+以下假设已核验权重和器官标签语义，使用默认公共路径：
+```bash
+export BATCH_SIZE=6 CUDA_VISIBLE_DEVICES=0
+# export SPLIT=/已有的统一划分.json
+# export VAL_VOLUME_DIR=/已核验的独立验证H5目录
+# 或确实没有原始CT/独立验证H5时，显式 export VAL_MODE=listed_slices
+SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 AUTO_TEST=1 SAVE_PNG=1 bash sh/start_train_synapse.sh
+# 确认冒烟训练和验证图均成功；正式训练必须提供实际标签语义证据
+export LABEL_MAP_SOURCE=/实际标签映射核验依据
+MAX_ITERATIONS=14000 AUTO_TEST=1 SAVE_PNG=1 bash sh/start_train_synapse.sh
+# ACDC 使用独立的现有列表
+SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 AUTO_TEST=1 SAVE_PNG=1 bash sh/start_train_acdc.sh
+MAX_ITERATIONS=20000 AUTO_TEST=1 SAVE_PNG=1 bash sh/start_train_acdc.sh
+```
+AUTO_TEST=1 在训练成功后只测试验证集选出的best；smoke只验证1个独立验证病例、默认均匀保存3张切片至 smoke_results/，绝不使用正式测试集。正式测试评估全部病例。训练与测试分别使用独立进程、独立日志；输出 RUN_DIR。
+单独测试可使用 TRAIN_RUN_DIR（读取该训练目录 best.json）或 CKPT。若只需从已有无损预测重绘：
+```bash
+python -m medical.run render --dataset Synapse --predictions /实际测试目录/predictions --png-stride 1
+```
+注意：没有真实训练权重时无法在10分钟内获得有科研价值的正式分割结果；冒烟图仅用于确认程序与绘图链路。既有完整权重需要匹配本适配的checkpoint/config/manifest，不允许通过随机模型冒充。

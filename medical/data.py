@@ -29,7 +29,9 @@ def group(entries):
         m=CASE.fullmatch(x)
         if not m: raise ValueError(f'Unexpected Synapse slice name: {x}')
         d.setdefault(m[1],[]).append((int(m[2]),x))
-    for k,v in d.items(): d[k]=[s for _,s in sorted(v)]
+    for k,v in d.items():
+        if len({i for i,_ in v})!=len(v):raise ValueError(f'Duplicate slice index: {k}')
+        d[k]=[s for _,s in sorted(v)]
     return d
 def make_split(root,out,nval,seed):
     tr,te,ls=syn_paths(root); train=read_list(ls/'train.txt'); test=read_list(ls/'test_vol.txt'); g=group(train)
@@ -55,7 +57,7 @@ def load_split(root,path):
 
 def checked(x,y,k):
     x=np.asarray(x,dtype=np.float32); y=np.asarray(y)
-    if x.shape[:y.ndim]!=y.shape or not np.isfinite(x).all() or not np.isfinite(y).all() or not np.equal(y,np.rint(y)).all() or y.min()<0 or y.max()>=k: raise ValueError(f'Invalid image/mask: {x.shape}, {y.shape}, classes={k}')
+    if not y.size or x.shape!=y.shape or not np.isfinite(x).all() or not np.isfinite(y).all() or not np.equal(y,np.rint(y)).all() or y.min()<0 or y.max()>=k: raise ValueError(f'Invalid image/mask: {x.shape}, {y.shape}, classes={k}')
     return x,y.astype(np.uint8)
 def npz_read(p):
     with np.load(p,allow_pickle=False) as z: x,y=checked(z['image'],z['label'],9)
@@ -103,20 +105,25 @@ def val_volumes(root,manifest,volume_dir):
             if i>=len(x) or not np.allclose(x[i],xi,atol=1e-6,rtol=1e-5) or not np.array_equal(y[i],yi): raise ValueError(f'Validation volume/slice mismatch: {case}/{s}')
         yield case,x,y
 
-def val_from_slices(root,manifest,raw_img_dir):
+def val_from_slices(root,manifest,raw_img_dir,listed_only=False):
     # Verify full slice coverage against the original image depth, not an assumed depth.
-    import nibabel as nib
+    if not listed_only:
+        import nibabel as nib
     g=group(manifest['val_slices'])
     for case in manifest['val_cases']:
-        p=Path(raw_img_dir)/(case.replace('case','img',1)+'.nii.gz')
-        if not p.is_file(): raise FileNotFoundError(f'Raw CT required to establish complete validation depth: {p}')
-        raw_shape=nib.load(str(p)).shape
-        if len(raw_shape)!=3: raise ValueError(f'Not a 3D raw CT: {p}')
         ids=[int(CASE.fullmatch(s)[2]) for s in g[case]]
-        if ids!=list(range(raw_shape[2])): raise ValueError(f'Incomplete validation slices: {case}; provide independent full H5 volumes')
+        if ids!=list(range(len(ids))):
+            raise ValueError(f'Noncontiguous or nonzero-start validation slices: {case}')
+        raw_shape=None
+        if not listed_only:
+            base=Path(raw_img_dir)/case.replace('case','img',1)
+            p=next((q for q in (Path(str(base)+'.nii.gz'),Path(str(base)+'.nii')) if q.is_file()),None)
+            if p is None:raise FileNotFoundError(f'Raw CT missing: {base}.nii[.gz]; provide VAL_VOLUME_DIR or explicitly use VAL_MODE=listed_slices')
+            raw_shape=nib.load(str(p)).shape
+            if len(raw_shape)!=3 or len(ids)!=raw_shape[2]:raise ValueError(f'Incomplete validation slices: {case}; provide independent full H5 volumes')
         xy=[npz_read(Path(root)/'train_npz'/(s+'.npz')) for s in g[case]]
         x,y=(np.stack(t) for t in zip(*xy))
-        if x.shape!=(raw_shape[2],raw_shape[0],raw_shape[1]): raise ValueError(f'Raw/processed shape mismatch: {case}')
+        if raw_shape is not None and x.shape!=(raw_shape[2],raw_shape[0],raw_shape[1]):raise ValueError(f'Raw/processed shape mismatch: {case}')
         yield case,x,y
 
 ACDC_NAMES=['background','RV','MYO','LV']

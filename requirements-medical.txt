@@ -5,6 +5,7 @@ scipy
 h5py
 Pillow
 matplotlib
-segmentation-mask-overlay
+segmentation-mask-overlay==0.3.4
+SimpleITK
 nibabel
 thop
