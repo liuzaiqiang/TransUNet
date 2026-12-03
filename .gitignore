@@ -93,3 +93,6 @@ smoke_runs/
 smoke_results/
 test_results/
 predictions/
+
+# Track the model learning guide while retaining other docs ignore rules.
+!docs/TRANSUNET_LEARNING_GUIDE.md
