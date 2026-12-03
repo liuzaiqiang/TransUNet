@@ -383,11 +383,6 @@ def train(a):
         hist.append(row);dump(out/'history.json',hist)
         with (out/'history.csv').open('w',newline='') as f:w=csv.DictWriter(f,fieldnames=list(row));w.writeheader();w.writerows(hist)
         logging.info('epoch=%s best=%s',row,board[0]['checkpoint'] if board else None)
-        # 保留原固定预算最终权重，不计入TopN容量。
-        if a.dataset=='Synapse' and it>=budget:
-            final_path=out/'last.pth'
-            atomic_save(dict(model=m.state_dict(),config=c,epoch=epoch,iteration=it,val_dice=score),final_path)
-            dump(out/'last.json',dict(checkpoint=final_path.name,selection='fixed_training_budget',epoch=epoch,iteration=it))
     if not is_synapse:
         logging.info('finished best=%s',out/'best.pth')
         print('BEST_CHECKPOINT='+str(out/'best.pth'),flush=True)
@@ -421,6 +416,7 @@ def test(a):
         allowed=set()
         if (path.parent/'best.json').is_file():allowed.add(json.loads((path.parent/'best.json').read_text())['checkpoint'])
         if c['dataset']=='Synapse' and (path.parent/'topn.json').is_file():allowed.update(e['checkpoint'] for e in json.loads((path.parent/'topn.json').read_text()))
+        # 仅兼容旧实验手动测试已存在的last；新训练不生成last.pth或last.json。
         if c.get('synapse_protocol')=='original_18_12' and (path.parent/'last.json').is_file():
             allowed.add(json.loads((path.parent/'last.json').read_text())['checkpoint'])
         if path.name not in allowed:raise ValueError('Test requires a retained TopN/best or fixed-budget last checkpoint')

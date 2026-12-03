@@ -13,6 +13,11 @@ export PYTHONUNBUFFERED=1
 source "$(dirname "${BASH_SOURCE[0]}")/medical_common.sh"
 # $1 是第一个位置参数，由四个专用入口中的训练入口传入 Synapse 或 ACDC。
 DATASET_NAME="$1"
+# Synapse入榜时已执行完整评价，禁止训练结束后重复自动测试。
+# 兼容旧命令中遗留的AUTO_TEST=1；该参数仅对ACDC生效。
+if [[ "$DATASET_NAME" == Synapse ]]; then
+  AUTO_TEST=0
+fi
 # 数据根目录默认项目上四级/data/数据集名；ROOT_PATH 非空时覆盖。Synapse 下包含 train_npz、test_vol_h5 等；ACDC 下包含 train、valid、test。
 ROOT_PATH="${ROOT_PATH:-$SHARED_ROOT/data/$DATASET_NAME}"
 # 官方初始化 NPZ 默认位于公共 pretrained_pth/vit_checkpoint/imagenet21k。不是本次训练产出的分割 checkpoint；可显式指定其他实际位置。
@@ -71,7 +76,7 @@ if [[ "$SMOKE_TEST" == 1 ]]; then args+=(--smoke --max-batches "${MAX_TRAIN_BATC
 # 启动前导入关键依赖及真实网络类，并检查 torch.load 支持 weights_only 参数；这只是接口检查，不证明 GPU、数据和权重已经通过验收。
 "$PYTHON_BIN" -c 'import inspect, torch, ml_collections, numpy, scipy, h5py, PIL; from networks.vit_seg_modeling import VisionTransformer; assert "weights_only" in inspect.signature(torch.load).parameters, "PyTorch 2.x required for safe checkpoint loading"'
 # 仅当自动测试和 PNG 绘图同时开启时提前检查绘图库，避免长时间训练结束后才发现依赖缺失。
-if [[ "${AUTO_TEST:-0}" == 1 && "${SAVE_PNG:-1}" == 1 ]]; then
+if [[ "$DATASET_NAME" == ACDC && "${AUTO_TEST:-0}" == 1 && "${SAVE_PNG:-1}" == 1 ]]; then
   # 调用 check_overlay 检查实际染色库是否可用。
   "$PYTHON_BIN" -c 'from medical.visualize import check_overlay; check_overlay()'
 # 结束绘图库预检分支。
@@ -85,10 +90,10 @@ printf 'RUN_DIR=%s\n' "$RUN_DIR"; printf '%q ' "$PYTHON_BIN" -m medical.run "${a
 # 后台监督进程或队列内部同步执行训练；数组展开保留参数边界。训练失败时严格模式阻止继续自动测试。
 "$PYTHON_BIN" -m medical.run "${args[@]}"
 # AUTO_TEST=1 时才在成功训练后自动执行下一阶段；默认只训练。
-if [[ "${AUTO_TEST:-0}" == 1 ]]; then
+if [[ "$DATASET_NAME" == ACDC && "${AUTO_TEST:-0}" == 1 ]]; then
   # 门槛过高可能导致空榜。训练已经成功，不伪造best，不让后续测试报缺文件。
   if [[ ! -f "$RUN_DIR/best.json" ]]; then
-    echo '[WARNING] No TopN candidate met threshold; automatic best test skipped. Synapse last.pth remains available.' >&2
+    echo '[WARNING] No best.json; automatic best test skipped.' >&2
     exit 0
   fi
   CKPT="$("$PYTHON_BIN" -c 'import json,sys; from pathlib import Path; p=Path(sys.argv[1]); print(p/json.loads((p/"best.json").read_text())["checkpoint"])' "$RUN_DIR")"

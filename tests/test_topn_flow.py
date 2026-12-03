@@ -60,10 +60,11 @@ class TopNFlowTests(unittest.TestCase):
                 return
             board=json.loads((out/'topn.json').read_text())
             self.assertEqual([e['epoch'] for e in board],retained)
-            actual={p.name for p in out.glob('*.pth') if p.name!='last.pth'}
+            actual={p.name for p in out.glob('*.pth')}
             self.assertEqual(actual,{e['checkpoint'] for e in board})
             self.assertEqual(json.loads((out/'evaluation_summary.json').read_text())['full_count'],len(expected))
-            if dataset=='Synapse':self.assertTrue((out/'last.pth').exists())
+            self.assertFalse((out/'last.pth').exists())
+            self.assertFalse((out/'last.json').exists())
             if expected:
                 history=[json.loads(l) for l in (out/'topn_history.jsonl').read_text().splitlines()]
                 self.assertEqual([e['epoch'] for e in history],expected)

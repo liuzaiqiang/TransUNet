@@ -74,4 +74,4 @@ python test.py --dataset Synapse --vit_name R50-ViT-B_16
 For current Synapse/ACDC experiments use [HOW_TO_RUN.md](HOW_TO_RUN.md) and the scripts under sh/. Shared datasets and pretrained weights default to four levels above this project (data/ and pretrained_pth/); the original Usage section above describes upstream conventions, not the adapted defaults.
 
 ### Current Synapse protocol
-18 original training patients / 12 original evaluation patients, directly from the shared dataset lists. No extra split JSON is required. The 12 cases serve both validation and final evaluation in the adapted runner; this is not an independent test. `last.pth` is also saved for fixed-budget evaluation. See HOW_TO_RUN.md.
+18 original training patients / 12 original evaluation patients, directly from the shared dataset lists. No extra split JSON is required. The 12 cases serve both validation and final evaluation in the adapted runner; this is not an independent test. Synapse retains only selected TopN checkpoints (or best.pth with TopN disabled); no extra final-epoch checkpoint or automatic post-training test is generated. See HOW_TO_RUN.md.

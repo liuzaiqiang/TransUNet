@@ -27,6 +27,10 @@ esac
 command -v setsid >/dev/null || { echo '[ERROR] 缺少 setsid（Linux util-linux）' >&2; exit 2; }
 CONTINUE_ON_ERROR="${CONTINUE_ON_ERROR:-0}"
 AUTO_TEST="${AUTO_TEST:-0}"
+# Synapse不再执行训练后自动测试；ACDC继续沿用AUTO_TEST配置。
+if [[ "$DATASET_KEY" == synapse ]]; then
+  AUTO_TEST=0
+fi
 for flag in "$CONTINUE_ON_ERROR" "$AUTO_TEST"; do
   [[ "$flag" == 0 || "$flag" == 1 ]] || { echo '[ERROR] CONTINUE_ON_ERROR/AUTO_TEST 必须为0或1' >&2; exit 2; }
 done

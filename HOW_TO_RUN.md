@@ -21,18 +21,18 @@ python -m tests.check_real_model --classes 4 --batch "$BATCH_SIZE" --pretrained 
 如使用Conda启动器，可设置CONDA_BASE和CONDA_ENV_PREFIX（均非空才激活）；否则使用当前已激活环境。若目标batch OOM，明确修改并记录，不自动缩小网络。
 
 ## 2. Synapse
-Synapse 恢复原作者18个训练病例、12个评价病例。直接使用上四级 data/Synapse/lists/lists_Synapse/train.txt 和 test_vol.txt，**不需要额外 JSON、原始 CT 或独立验证 H5**。12例评价集同时用于本工程每轮验证及最终评价；没有第三个独立测试集。TopN/Best 属于本工程附加的选权重方式，不是2021年作者旧 trainer.py 的每轮验证行为。另保存固定预算结束的 last.pth，可用于更接近原作者的固定训练预算评价。切勿把用12例选出的最佳分数描述为独立测试成绩。
+Synapse 恢复原作者18个训练病例、12个评价病例。直接使用上四级 data/Synapse/lists/lists_Synapse/train.txt 和 test_vol.txt，**不需要额外 JSON、原始 CT 或独立验证 H5**。12例评价集同时用于本工程每轮验证及最终评价；没有第三个独立测试集。TopN/Best 属于本工程附加的选权重方式，不是2021年作者旧 trainer.py 的每轮验证行为。新实验不再额外保存最后一轮权重；最后一轮只有符合入榜或Best条件时才保留。切勿把用12例选出的最佳分数描述为独立测试成绩。
 
 ```bash
 python -m medical.preflight --dataset Synapse --out synapse_preflight.json
-SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 BATCH_SIZE=6 AUTO_TEST=1 bash sh/start_train_synapse.sh
+SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 BATCH_SIZE=6 bash sh/start_train_synapse.sh
 # 标签语义核验后再填写真实依据（路径字符串不代表实际核验）。
 export LABEL_MAP_SOURCE=/实际标签映射证据
-MAX_ITERATIONS=14000 BATCH_SIZE=6 BASE_LR=0.0025 AUTO_TEST=1 SAVE_PNG=1 bash sh/start_train_synapse.sh
+MAX_ITERATIONS=14000 BATCH_SIZE=6 BASE_LR=0.0025 bash sh/start_train_synapse.sh
 # 单独评价最佳权重
 TRAIN_RUN_DIR=/实际训练目录 bash sh/start_test_synapse.sh
-# 固定预算最终权重，避免按评价Dice选择该权重
-CKPT=/实际训练目录/last.pth bash sh/start_test_synapse.sh
+# 手动测试榜内任一权重（例如需要预测图时）
+CKPT=/实际训练目录/epoch_247_dice_78.9100_hd95_28.1200.pth bash sh/start_test_synapse.sh
 ```
 
 ## 3. ACDC
@@ -61,15 +61,15 @@ Synapse 使用原始18/12两份TXT列表，不需要共享JSON。
 以下假设已核验权重和器官标签语义，使用默认公共路径：
 ```bash
 export BATCH_SIZE=6 CUDA_VISIBLE_DEVICES=0
-SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 AUTO_TEST=1 SAVE_PNG=1 bash sh/start_train_synapse.sh
+SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 bash sh/start_train_synapse.sh
 # 确认冒烟训练和验证图均成功；正式训练必须提供实际标签语义证据
 export LABEL_MAP_SOURCE=/实际标签映射核验依据
-MAX_ITERATIONS=14000 AUTO_TEST=1 SAVE_PNG=1 bash sh/start_train_synapse.sh
+MAX_ITERATIONS=14000 bash sh/start_train_synapse.sh
 # ACDC 使用独立的现有列表
 SMOKE_TEST=1 MAX_TRAIN_BATCHES=2 AUTO_TEST=1 SAVE_PNG=1 bash sh/start_train_acdc.sh
 MAX_ITERATIONS=20000 AUTO_TEST=1 SAVE_PNG=1 bash sh/start_train_acdc.sh
 ```
-AUTO_TEST=1 在训练成功后评价best；Synapse使用原12例共享评价集，ACDC使用独立测试集。smoke只验证1个病例并默认保存3张切片，不能用作正式结果。正式评价覆盖全部病例。训练与测试分别使用独立进程、独立日志；输出 RUN_DIR。
+AUTO_TEST=1 仅用于ACDC训练成功后评价best；Synapse训练期间的入榜完整评价保留，训练结束后不重复测试。Synapse需要预测图时可手动测试。smoke只验证1个病例，不能用作正式结果；手动或ACDC自动制图默认最多保存3张切片（自动冒烟路径）。正式评价覆盖全部病例。训练与测试分别使用独立进程、独立日志；输出 RUN_DIR。
 单独测试可使用 TRAIN_RUN_DIR（读取该训练目录 best.json）或 CKPT。若只需从已有无损预测重绘：
 ```bash
 python -m medical.run render --dataset Synapse --predictions /实际测试目录/predictions --png-stride 1
@@ -111,12 +111,12 @@ ACDC 默认 iters_20000；明确设置 MAX_EPOCHS 时用 epochs_N，真实总迭
 - TOPN_ENABLED=1（默认）启用；TOPN=5（保持当前分支默认），TOPN_DICE_THRESHOLD=0.0（百分数，避免直接照搬EMCAD的84.10导致空榜）。例如 TOPN=6 TOPN_DICE_THRESHOLD=84.10。未满N时达到门槛即入榜；满N后还须严格超过当前末位验证Dice；同分优先早期轮次，排名使用未舍入的小数。
 - Synapse每轮在原12例test_vol计算基础Dice；只有入榜轮次再完整推理12例并计算Dice、HD95、IoU、ASSD。ACDC不启用TopN；独立valid选单一best.pth，训练期间不触发test，不生成任何TopN文件。
 - 文件名 epoch_247_dice_84.7916_hd95_12.4443.pth（示意，非实际指标）；Dice为完整评价百分数，HD95为网格单位（并非mm），未定义则NA且记录有效数量。榜单始终按基础验证Dice排序。使用原有medical.metrics口径，不复制EMCAD历史空掩膜错误。
-- topn.json / topn_manifest.json 当前榜单；topn_history.csv 和 topn_history.jsonl 保存全部历史入榜轮次（包括已出榜），JSONL含病例/器官明细；evaluation_timing.csv / evaluation_summary.json 记录两阶段耗时；history.csv每轮包含验证与是否入榜、完整指标（未入榜为空）。先保存权重和原子发布榜单，再删除被挤出的权重。Synapse last.pth 独立于榜单保留。
-- TOPN_ENABLED=0：不触发额外完整推理，严格刷新验证Dice才覆盖best.pth。门槛仅作用于启用榜单时。没有满足门槛的轮次则榜单为空，无best.json；AUTO_TEST自动跳过，Synapse可显式评价last.pth。正式评价时CKPT可指向榜内任意保留权重；TRAIN_RUN_DIR仍取榜首。冒烟权重禁止正式测试。
-- 入榜测试仅计算全量指标与日志，不自动保存所有PNG（与参考EMCAD一致）；需要制图时使用已有测试入口和SAVE_PNG=1。AUTO_TEST仍在训练结束后评价榜首并按需制图。
+- topn.json / topn_manifest.json 当前榜单；topn_history.csv 和 topn_history.jsonl 保存全部历史入榜轮次（包括已出榜），JSONL含病例/器官明细；evaluation_timing.csv / evaluation_summary.json 记录两阶段耗时；history.csv每轮包含验证与是否入榜、完整指标（未入榜为空）。先保存权重和原子发布榜单，再删除被挤出的权重。Synapse不再额外生成last.pth或last.json；最终.pth数量就是榜单保留数量。
+- TOPN_ENABLED=0：不触发额外完整推理，严格刷新验证Dice才覆盖best.pth。门槛仅作用于启用榜单时。没有满足门槛的轮次则榜单为空，无best.json；不额外保存兜底权重，日志明确记录空榜；若希望确保有候选，可降低Dice门槛。旧实验已存在的last权重仍可手动测试，但新实验不会生成。正式评价时CKPT可指向榜内任意保留权重；TRAIN_RUN_DIR仍取榜首。冒烟权重禁止正式测试。
+- 入榜测试仅计算全量指标与日志，不自动保存所有PNG（与参考EMCAD一致）；需要制图时使用已有测试入口和SAVE_PNG=1。Synapse训练结束后不再自动评价或制图，AUTO_TEST对Synapse无效。
 - Synapse的12例同时用于排名和评价，不能称为独立测试；论文需公开协议。ACDC训练期间不访问test，训练结束后可按AUTO_TEST设置测试best。
 ```bash
-TOPN_ENABLED=1 TOPN=6 TOPN_DICE_THRESHOLD=0 AUTO_TEST=1 bash sh/start_train_synapse.sh
+TOPN_ENABLED=1 TOPN=6 TOPN_DICE_THRESHOLD=0 bash sh/start_train_synapse.sh
 AUTO_TEST=1 bash sh/start_train_acdc.sh # 无TopN，训练完仅测试best
 CKPT=/实际实验目录/epoch_247_dice_84.7916_hd95_12.4443.pth SAVE_PNG=1 bash sh/start_test_synapse.sh
 ```
@@ -134,12 +134,12 @@ bash sh/run_seed_queue.sh synapse 2222 3407 5678
 AUTO_TEST=1 CUDA_DEVICE=0 bash sh/run_seed_queue.sh acdc 2222 3407 5678
 # 后台执行整个队列；沿用已配置的环境、数据和标签映射依据
 mkdir -p logs
-nohup env AUTO_TEST=1 CUDA_DEVICE=0 bash sh/run_seed_queue.sh synapse 2222 3407 5678 > "logs/queue_launch_$(date +%Y%m%d_%H%M%S).log" 2>&1 < /dev/null &
+nohup env CUDA_DEVICE=0 bash sh/run_seed_queue.sh synapse 2222 3407 5678 > "logs/queue_launch_$(date +%Y%m%d_%H%M%S).log" 2>&1 < /dev/null &
 # 失败后继续后续种子（最终若有失败仍返回非零）
 CONTINUE_ON_ERROR=1 bash sh/run_seed_queue.sh synapse 2222 3407 5678
 ```
 
-- 默认 AUTO_TEST=0，沿用单次训练；AUTO_TEST=1 时等待该种子的训练及自动测试结束。若 Synapse 门槛过高、无入榜权重，原有单次启动器会明确警告并跳过自动测试，队列不改变此策略。
+- 默认 AUTO_TEST=0；仅ACDC可设AUTO_TEST=1，等待该种子的训练及自动测试结束。Synapse始终只等待训练（含入榜完整评价），旧命令即使传AUTO_TEST=1也不触发训练后测试。若Synapse门槛过高则可能空榜，不另存最后一轮。
 - 每次启动均使用独立 SEED，其他环境变量（如 BATCH_SIZE、MAX_EPOCHS、BASE_LR、TOPN、LABEL_MAP_SOURCE、CONDA_BASE、CONDA_ENV_PREFIX 等）继承当前配置。Synapse TopN 不作用于 ACDC。CUDA_VISIBLE_DEVICES 优先于 CUDA_DEVICE。
 - 队列默认失败即停，CONTINUE_ON_ERROR=1 才继续。启动前校验全部种子，拒绝重复或超出 NumPy 范围的整数。要求 Linux util-linux 的 setsid；通过独立进程组停止当前任务。
 - 项目 logs/seed_queue_数据集_时间_随机.log 为队列日志；同名 .d/ 存放 queue.pid、active.pid（运行期间）、state.txt、status.tsv、seed_种子.log。状态表记录每个已结束种子的退出码、起止时间、训练目录与控制台日志。原单次训练日志、超参数目录和 checkpoint-local test_results 保持不变。
@@ -167,4 +167,4 @@ TRANSUNET_FOREGROUND=1 bash sh/start_train_synapse.sh
 
 每次单次运行有独立的 logs/launch_train_Synapse_时间_随机.d/ 或 logs/launch_test_ACDC_时间_随机.d/（实际数据集名和任务类型对应）。其中 console.log 捕获完整控制台日志和初始化错误，job.pid 是监督进程PID，child.pid 为执行子进程PID，state.txt 为 STARTED/RUNNING/SUCCESS/FAILED/INTERRUPTED，exit_code.txt 在任务结束时记录实际退出码。PID文件是历史记录，结束后不要直接据此终止进程。Python 原有 logs/train_*.log、权重目录、test_results/<run_id>/test.log 不变；实际 RUN_DIR 由原流程生成后打印到 console.log。无需提前创建模型输出目录。
 
-多种子队列默认仍在前台（可用外部 nohup 整体后台运行），内部强制 TRANSUNET_FOREGROUND=1，确保 wait 等待当前训练及其可选自动测试结束；AUTO_TEST=0 保持原默认值，AUTO_TEST=1 时每个种子训练成功后自动测试，再启动下一个。测试失败与训练失败均按 CONTINUE_ON_ERROR 策略处理；Synapse 无入榜权重时沿用原逻辑跳过自动测试。队列自身不限制其他独立启动的队列或单次任务占用同一GPU。无需重新安装虚拟环境。
+多种子队列默认仍在前台（可用外部 nohup 整体后台运行），内部强制 TRANSUNET_FOREGROUND=1，确保 wait 等待当前训练及其可选自动测试结束；AUTO_TEST=0 保持原默认值；仅ACDC设AUTO_TEST=1时每个种子训练后自动测试，再启动下一个。测试失败与训练失败均按 CONTINUE_ON_ERROR 策略处理；Synapse不执行训练后自动测试，无入榜权重时也不额外保存last。队列自身不限制其他独立启动的队列或单次任务占用同一GPU。无需重新安装虚拟环境。

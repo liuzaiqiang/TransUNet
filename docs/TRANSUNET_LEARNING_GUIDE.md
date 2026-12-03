@@ -122,7 +122,7 @@ SGD 使用动量0.9和权重衰减0.0001。Poly学习率根据训练进度衰减
 
 ### 8.3 Best、TopN与正式测试
 
-训练过程中每轮评价Dice，保存TopN权重，默认N=3，同分优先较早轮次。Synapse使用原作者12例评价集兼作验证集，ACDC使用独立验证集。best.json与topn.json明确记录选择集合。Synapse额外保存last.pth（固定预算最终权重），可以显式加载；用12例评价集选出的best不能描述为独立测试成绩。正式评价核验checkpoint、数据集及列表指纹。冒烟权重和截断的病例数不能进入正式测试。每轮TopN是工程适配，原作者旧trainer.py采用定期/最终轮权重。旧 trainer.py 仍保留旧保存策略，旧 utils.py 的空掩膜规则也有明显局限，科研实验应使用 medical/run.py 正式入口。
+Synapse训练过程中每轮评价Dice，仅入榜轮次执行完整指标评价，保存动态TopN权重（启动脚本默认N=5），同分优先较早轮次；ACDC使用独立验证集选Best，不启用TopN。Synapse使用原作者12例评价集兼作验证集。best.json与topn.json明确记录选择集合。Synapse不再额外保存last.pth，训练结束后不再自动测试；旧实验权重仍可手动加载；用12例评价集选出的best不能描述为独立测试成绩。正式评价核验checkpoint、数据集及列表指纹。冒烟权重和截断的病例数不能进入正式测试。每轮TopN是工程适配，原作者旧trainer.py采用定期/最终轮权重。旧 trainer.py 仍保留旧保存策略，旧 utils.py 的空掩膜规则也有明显局限，科研实验应使用 medical/run.py 正式入口。
 
 ## 九、评价指标与可视化
 
