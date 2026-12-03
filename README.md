@@ -69,3 +69,6 @@ python test.py --dataset Synapse --vit_name R50-ViT-B_16
   year={2021}
 }
 ```
+
+## Local research adaptation (codex_deal_1)
+For current Synapse/ACDC experiments use [HOW_TO_RUN.md](HOW_TO_RUN.md) and the scripts under sh/. Shared datasets and pretrained weights default to four levels above this project (data/ and pretrained_pth/); the original Usage section above describes upstream conventions, not the adapted defaults.

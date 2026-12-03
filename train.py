@@ -8,14 +8,16 @@ import torch.backends.cudnn as cudnn
 from networks.vit_seg_modeling import VisionTransformer as ViT_seg
 from networks.vit_seg_modeling import CONFIGS as CONFIGS_ViT_seg
 from trainer import trainer_synapse
+from pathlib import Path
+from medical.paths import DATA, VIT_PRETRAIN_DIR, LEGACY_SNAPSHOT_ROOT
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--root_path', type=str,
-                    default='../data/Synapse/train_npz', help='root dir for data')
+                    default=str(DATA / 'Synapse/train_npz'), help='root dir for data')
 parser.add_argument('--dataset', type=str,
                     default='Synapse', help='experiment_name')
 parser.add_argument('--list_dir', type=str,
-                    default='./lists/lists_Synapse', help='list dir')
+                    default=str(DATA / 'Synapse/lists/lists_Synapse'), help='list dir')
 parser.add_argument('--num_classes', type=int,
                     default=9, help='output channel of network')
 parser.add_argument('--max_iterations', type=int,
@@ -39,10 +41,13 @@ parser.add_argument('--vit_name', type=str,
                     default='R50-ViT-B_16', help='select one vit model')
 parser.add_argument('--vit_patches_size', type=int,
                     default=16, help='vit_patches_size, default is 16')
+parser.add_argument('--pretrained', type=str, default=None, help='explicit pretrained NPZ; default is shared pretrained_pth')
+parser.add_argument('--snapshot_root', type=str, default=str(LEGACY_SNAPSHOT_ROOT))
 args = parser.parse_args()
 
 
 if __name__ == "__main__":
+    print('LEGACY author protocol: use sh/start_train_synapse.sh for independent validation and formal experiments.')
     if not args.deterministic:
         cudnn.benchmark = True
         cudnn.deterministic = False
@@ -57,17 +62,15 @@ if __name__ == "__main__":
     dataset_name = args.dataset
     dataset_config = {
         'Synapse': {
-            'root_path': '../data/Synapse/train_npz',
-            'list_dir': './lists/lists_Synapse',
             'num_classes': 9,
         },
     }
     args.num_classes = dataset_config[dataset_name]['num_classes']
-    args.root_path = dataset_config[dataset_name]['root_path']
-    args.list_dir = dataset_config[dataset_name]['list_dir']
+    args.root_path = str(Path(args.root_path).expanduser().resolve())
+    args.list_dir = str(Path(args.list_dir).expanduser().resolve())
     args.is_pretrain = True
     args.exp = 'TU_' + dataset_name + str(args.img_size)
-    snapshot_path = "../model/{}/{}".format(args.exp, 'TU')
+    snapshot_path = str(Path(args.snapshot_root).expanduser().resolve() / args.exp / 'TU')
     snapshot_path = snapshot_path + '_pretrain' if args.is_pretrain else snapshot_path
     snapshot_path += '_' + args.vit_name
     snapshot_path = snapshot_path + '_skip' + str(args.n_skip)
@@ -87,7 +90,11 @@ if __name__ == "__main__":
     if args.vit_name.find('R50') != -1:
         config_vit.patches.grid = (int(args.img_size / args.vit_patches_size), int(args.img_size / args.vit_patches_size))
     net = ViT_seg(config_vit, img_size=args.img_size, num_classes=config_vit.n_classes).cuda()
-    net.load_from(weights=np.load(config_vit.pretrained_path))
+    # Keep original architecture/configuration unchanged; relocate only its NPZ path.
+    weight_path = Path(args.pretrained).expanduser() if args.pretrained else VIT_PRETRAIN_DIR / Path(config_vit.pretrained_path).name
+    if not weight_path.is_file(): raise FileNotFoundError(f'Pretrained NPZ missing: {weight_path}')
+    with np.load(weight_path, allow_pickle=False) as weights:
+        net.load_from(weights=weights)
 
     trainer = {'Synapse': trainer_synapse,}
     trainer[dataset_name](args, net, snapshot_path)

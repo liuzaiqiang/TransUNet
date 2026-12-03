@@ -5,6 +5,7 @@ import torch
 from torch.utils.data import DataLoader
 from .data import ROOT,DATA,PRETRAIN,NAMES,ACDC_NAMES,make_split,load_split,sha,Training,val_volumes,val_from_slices,h5_read,prep,resize,acdc_state,acdc_cases,ACDCTraining
 from .model import build,load_pretrained,sha_file,loss_parts
+from .paths import SYNAPSE_SPLIT, DEFAULT_PRETRAIN
 from .metrics import metric,summary
 from .visualize import save_masks, check_overlay, render_directory
 from contextlib import nullcontext
@@ -77,10 +78,11 @@ def train(a):
     if not a.smoke and (a.random_init or a.max_batches):raise ValueError('Random initialization / truncated batches only in smoke')
     if a.smoke and a.max_batches<1:raise ValueError('Smoke needs positive --max-batches')
     if not a.smoke and not a.label_map_source:raise ValueError('Document semantic label evidence --label-map-source')
-    if a.dataset=='Synapse' and not a.split:raise ValueError('Use same patient-level split JSON as other models')
+    if a.dataset=='Synapse' and not a.split:a.split=str(SYNAPSE_SPLIT)
+    if a.dataset=='Synapse' and not Path(a.split).is_file():raise FileNotFoundError(f'Shared split missing: {a.split}; reuse an existing manifest or create one explicitly via prepare-synapse')
     val_mode=getattr(a,'val_mode','verified_volume')
     if a.val_volume_dir and val_mode=='listed_slices':raise ValueError('Choose either VAL_VOLUME_DIR or VAL_MODE=listed_slices, not both')
-    root=Path(a.data_root or DATA/a.dataset).resolve();pre=Path(a.pretrained or PRETRAIN/'vit_checkpoint/imagenet21k/R50+ViT-B_16.npz').resolve()
+    root=Path(a.data_root or DATA/a.dataset).resolve();pre=Path(a.pretrained or DEFAULT_PRETRAIN).resolve()
     if not a.random_init and not pre.is_file():raise FileNotFoundError(f'Official pretrained weights required: {pre}')
     c=dict(dataset=a.dataset,data_root=str(root),split=str(Path(a.split).resolve()) if a.split else None,val_volume_dir=str(Path(a.val_volume_dir).resolve()) if a.val_volume_dir else None,raw_img_dir=str(Path(a.raw_img_dir or root/'Abdomen/RawData/TrainSet/img').resolve()),label_map_source=a.label_map_source,size=a.size,classes=9 if a.dataset=='Synapse' else 4,model='R50-ViT-B_16',n_skip=3,patch=16,seed=a.seed,batch=a.batch,lr=a.lr if a.lr is not None else .01*a.batch/24,workers=a.workers,amp=a.amp,smoke=a.smoke,topn=a.topn,git=gitsha(),torch=str(torch.__version__),optimizer='SGD',momentum=.9,weight_decay=.0001,loss='0.5 CE + 0.5 original squared Dice including background',scheduler='original polynomial power 0.9 after optimizer update',selection='validation Dice only; earliest epoch wins ties',device=str(d),pretrained=str(pre) if not a.random_init else None)
     if min(a.batch,a.topn,a.size)<1 or a.workers<0 or c['lr']<=0:raise ValueError('Invalid arguments')
@@ -144,7 +146,7 @@ def test(a):
 
 def main():
     p=argparse.ArgumentParser();sub=p.add_subparsers(dest='cmd',required=True)
-    q=sub.add_parser('prepare-synapse');q.add_argument('--data-root',default=str(DATA/'Synapse'));q.add_argument('--out',required=True);q.add_argument('--val-cases',type=int,required=True);q.add_argument('--seed',type=int,default=2222)
+    q=sub.add_parser('prepare-synapse');q.add_argument('--data-root',default=str(DATA/'Synapse'));q.add_argument('--out',default=str(SYNAPSE_SPLIT));q.add_argument('--val-cases',type=int,required=True);q.add_argument('--seed',type=int,default=2222)
     q=sub.add_parser('train');q.add_argument('--dataset',choices=['Synapse','ACDC'],required=True)
     for n in ('data-root','split','val-volume-dir','raw-img-dir','label-map-source','pretrained'):q.add_argument('--'+n)
     q.add_argument('--val-mode',choices=['verified_volume','listed_slices'],default='verified_volume');q.add_argument('--out',required=True);q.add_argument('--size',type=int,default=224);q.add_argument('--batch',type=int,default=24);q.add_argument('--lr',type=float);q.add_argument('--seed',type=int,default=1234);q.add_argument('--workers',type=int,default=8);q.add_argument('--device',default='cuda');q.add_argument('--topn',type=int,default=3);q.add_argument('--amp',action='store_true');q.add_argument('--smoke',action='store_true');q.add_argument('--random-init',action='store_true');q.add_argument('--max-batches',type=int,default=0);g=q.add_mutually_exclusive_group();g.add_argument('--epochs',type=int);g.add_argument('--iterations',type=int)

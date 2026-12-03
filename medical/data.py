@@ -6,10 +6,7 @@ from PIL import Image
 from scipy.ndimage import zoom, rotate
 import torch
 from torch.utils.data import Dataset
-ROOT = Path(__file__).resolve().parents[1]
-SHARED = ROOT.joinpath('..','..','..','..').resolve()
-DATA = SHARED / 'data'
-PRETRAIN = SHARED / 'pretrained_pth'
+from .paths import ROOT, SHARED, DATA, PRETRAIN
 # Reference EMCAD test_synapse.py:174. This is not the original BTCV 13-class map.
 NAMES = ['background','aorta','gallbladder','left kidney','right kidney','liver','pancreas','spleen','stomach']
 CASE = re.compile(r'(case\d+)_slice(\d+)$')

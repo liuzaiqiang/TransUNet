@@ -90,3 +90,14 @@ AUTO_TEST=1 在训练成功后只测试验证集选出的best；smoke只验证1�
 python -m medical.run render --dataset Synapse --predictions /实际测试目录/predictions --png-stride 1
 ```
 注意：没有真实训练权重时无法在10分钟内获得有科研价值的正式分割结果；冒烟图仅用于确认程序与绘图链路。既有完整权重需要匹配本适配的checkpoint/config/manifest，不允许通过随机模型冒充。
+
+## 6. 公共资源默认路径（最新）
+项目根目录以代码文件位置为准，不依赖运行时工作目录。medical/paths.py 集中定义公共资源：
+- 上四级 data/Synapse/train_npz、test_vol_h5、lists/lists_Synapse。
+- 上四级 data/ACDC/train、valid、test、lists_ACDC。
+- 上四级 pretrained_pth/vit_checkpoint/imagenet21k/R50+ViT-B_16.npz。
+- 上四级 benchmark_splits/synapse_fixed.json（必须已经存在或显式创建；不能静默重划分）。
+- 测试恢复训练 checkpoint 的数据路径/划分配置；如迁移服务器须确保该路径仍有效，不能自动切换成不同数据。
+- 训练产出的分割 checkpoint 默认保留项目内 model_pth/，测试通过 CKPT 或 TRAIN_RUN_DIR 明确选择，不与共享预训练权重混放。
+旧 train.py/test.py 的数据默认路径及旧训练入口 NPZ 实际读取路径也已迁移；旧网络配置中的历史预训练路径字符串作为上游记录保留，实际读取取文件名并定位共享目录；不修改 networks/ 三个文件。旧入口仅供作者协议参考，正式实验务必使用 sh/start_train_*.sh 与 sh/start_test_*.sh。旧 checkpoint 如有需要使用 --snapshot_root 或 --checkpoint 指定。
+模型检查默认加载共享官方NPZ；仅明确使用 --random-init 才执行随机初始化架构检查。

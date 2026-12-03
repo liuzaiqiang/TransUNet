@@ -2,6 +2,7 @@
 import argparse, hashlib, json, logging
 from pathlib import Path
 from collections import defaultdict
+from .paths import SYNAPSE_SPLIT
 import numpy as np
 from .data import DATA, NAMES, load_split, syn_paths, group, npz_read, h5_read, val_volumes, val_from_slices, sha
 
@@ -44,7 +45,8 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--dataset',required=True,choices=['Synapse','ACDC']);p.add_argument('--data-root');p.add_argument('--split');p.add_argument('--val-volume-dir');p.add_argument('--val-mode',choices=['verified_volume','listed_slices'],default='verified_volume');p.add_argument('--raw-img-dir');p.add_argument('--audit-raw-labels',action='store_true');p.add_argument('--raw-root');p.add_argument('--out',required=True);a=p.parse_args()
     root=Path(a.data_root or DATA/a.dataset).resolve();r={'dataset':a.dataset,'root':str(root),'status':'PASS','partitions':{},'warnings':[]}
     if a.dataset=='Synapse':
-        if not a.split:raise ValueError('--split required for Synapse')
+        if not a.split:a.split=str(SYNAPSE_SPLIT)
+        if not Path(a.split).is_file():raise FileNotFoundError(f'Shared split missing: {a.split}')
         if a.val_volume_dir and a.val_mode=='listed_slices':raise ValueError('Conflicting validation modes')
         r['validation_scope']=a.val_mode
         if a.val_mode=='listed_slices':r['warnings'].append('Patient-held-out listed slices only; complete depth not independently established; validation surface distances disabled')
