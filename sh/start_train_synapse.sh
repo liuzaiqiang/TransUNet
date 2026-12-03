@@ -12,5 +12,5 @@ export TOPN_ENABLED="${TOPN_ENABLED:-1}"
 export TOPN="${TOPN:-5}"
 export TOPN_DICE_THRESHOLD="${TOPN_DICE_THRESHOLD:-75}"
 # 0：不额外保存最后一轮；1：训练正常结束时保存last.pth（独立于TopN）。
-export SAVE_LAST="${SAVE_LAST:-0}"
+export SAVE_LAST="${SAVE_LAST:-1}"
 exec bash "$(dirname "$0")/medical_train.sh" Synapse
