@@ -21,7 +21,7 @@ BATCH_SIZE="${BATCH_SIZE:-6}"
 # DataLoader 工作进程数默认8；影响数据读取吞吐和 CPU/RAM 开销，不是 GPU 数量。排查多进程问题可设0。
 NUM_WORKERS="${NUM_WORKERS:-8}"
 # 按验证集 Dice 保留前 N 个 checkpoint，默认3；同分优先较早 epoch。不是测试集排名。
-TOPN="${TOPN:-3}"
+TOPN="${TOPN:-5}"
 # 冒烟开关：0正式训练，1短流程验证。冒烟权重不能用于正式测试或论文指标。
 SMOKE_TEST="${SMOKE_TEST:-0}"
 # 标签语义核验依据，默认空。正式训练要求非空，例如已核验报告路径；字符串非空并不自动证明标签映射正确。
