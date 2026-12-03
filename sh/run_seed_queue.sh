@@ -61,7 +61,6 @@ ACTIVE_START=''
 ACTIVE_LOG=''
 FAILED=()
 DONE_COUNT=0
-RUN_INDEX=0
 
 # 从本次独立控制台日志读取第一个 RUN_DIR；自动测试还会打印自己的 RUN_DIR，不能混用。
 record_status() {
@@ -92,19 +91,22 @@ log "[QUEUE] PID=$$ dataset=$DATASET_KEY seeds=${SEEDS[*]} GPU=$CUDA_VISIBLE_DEV
 log "[QUEUE] RUN_PURPOSE=${RUN_PURPOSE:-未填写}"
 log "[QUEUE] LOG=$QUEUE_LOG STATUS=$STATUS_FILE"
 for seed in "${SEEDS[@]}"; do
-  RUN_INDEX=$((RUN_INDEX+1))
   ACTIVE_SEED="$seed"
+  # 每次启动时取秒级时间戳。仅在极短任务同秒重名时等待下一秒，避免覆盖。
+  ACTIVE_LOG="$QUEUE_DIR/seed_${seed}_$(date +%Y%m%d_%H%M%S).log"
+  while [[ -e "$ACTIVE_LOG" ]]; do
+    sleep 1
+    ACTIVE_LOG="$QUEUE_DIR/seed_${seed}_$(date +%Y%m%d_%H%M%S).log"
+  done
   ACTIVE_START="$(date '+%F %T')"
-  # 每个队列位置拥有独立日志；重复seed也绝不覆盖先前日志。
-  printf -v ACTIVE_LOG '%s/run_%03d_seed_%s.log' "$QUEUE_DIR" "$RUN_INDEX" "$seed"
-  log "[QUEUE] START run=$RUN_INDEX seed=$seed console=$ACTIVE_LOG"
+  log "[QUEUE] START seed=$seed console=$ACTIVE_LOG"
   # 环境变量仅覆盖 seed；同队列的其他超参数继承同一配置。
   # 单次启动器默认后台；队列强制同步，含可选AUTO_TEST，wait获取完整任务退出码。
   # 不通过 ps/kill -0 轮询 PID，不会误把启动器返回当成训练完成。
   TRANSUNET_FOREGROUND=1 SEED="$seed" setsid bash "$LAUNCHER" > "$ACTIVE_LOG" 2>&1 < /dev/null &
   ACTIVE_PID=$!
   printf '%s\n' "$ACTIVE_PID" > "$QUEUE_DIR/active.pid"
-  log "[QUEUE] WAIT run=$RUN_INDEX seed=$seed PID=$ACTIVE_PID"
+  log "[QUEUE] WAIT seed=$seed PID=$ACTIVE_PID"
   if wait "$ACTIVE_PID"; then
     rc=0
   else
@@ -115,11 +117,11 @@ for seed in "${SEEDS[@]}"; do
   if (( rc == 0 )); then
     record_status SUCCESS 0
     DONE_COUNT=$((DONE_COUNT+1))
-    log "[QUEUE] SUCCESS run=$RUN_INDEX seed=$seed"
+    log "[QUEUE] SUCCESS seed=$seed"
   else
     record_status FAILED "$rc"
-    FAILED+=("run=$RUN_INDEX,seed=$seed,exit=$rc")
-    log "[QUEUE] FAILED run=$RUN_INDEX seed=$seed exit_code=$rc（详见 $ACTIVE_LOG）"
+    FAILED+=("$seed:$rc")
+    log "[QUEUE] FAILED seed=$seed exit_code=$rc（详见 $ACTIVE_LOG）"
     if [[ "$CONTINUE_ON_ERROR" == 0 ]]; then
       printf 'FAILED\n' > "$QUEUE_DIR/state.txt"
       log '[QUEUE] 失败即停止，未启动后续种子。'
