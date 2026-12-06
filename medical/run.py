@@ -176,7 +176,7 @@ def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_strid
         # [原始第60行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
         if out and c['dataset']=='Synapse':logging.info('TEST_CASE_START case=%s shape=%s',name,x.shape)
         confidence=Confidence(c['classes']) if report else None
-        t=time.perf_counter();p,fw,pr=predict(m,x,c,d,confidence,y);cr=[]
+        t=time.perf_counter();p,fw,pr=(predict(m,x,c,d,confidence,y) if report else predict(m,x,c,d));cr=[]
         matrices=case_matrices(p,y,c['classes']) if report else None
         if out and c['dataset']=='Synapse':logging.info('TEST_METRICS_START case=%s prediction_seconds=%.3f',name,pr)
         # [原始第61行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]这是一处循环控制，冒号后的缩进块会按迭代对象或条件重复执行。循环变量的取值决定每次处理的是哪个层、类别、病例或批次；应检查边界、顺序和累计状态，不能误认为整个循环只执行一次。若内部有参数更新或文件写入，要以实际迭代次数估算其开销。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。

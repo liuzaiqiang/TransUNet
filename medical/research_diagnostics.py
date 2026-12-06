@@ -26,6 +26,7 @@ def matrix_for(p,g,n):
     return np.bincount(g.astype(np.int64).ravel()*n+p.astype(np.int64).ravel(),minlength=n*n).reshape(n,n)
 
 def case_matrices(p,g,n):
+    if np.shape(p)!=np.shape(g):raise ValueError('unaligned evaluation grid')
     if np.ndim(p)==3:
         slices=np.stack([matrix_for(a,b,n) for a,b in zip(p,g)])
         return slices.sum(0),slices
@@ -83,7 +84,7 @@ def geometry_fields(p,g):
     for name,mask in (("gt",g),("pred",p),("fp",p&~g)):
         if mask.any():
             lab,n=label(mask,structure=st)
-            sizes=np.bincount(lab.ravel())[1:]
+            sizes=np.bincount(lab[mask])[1:]
             r[name+"_components"]=int(n)
             r[name+"_largest_component_ratio"]=ratio(int(sizes.max()),int(sizes.sum()))
             del lab,sizes
@@ -155,6 +156,7 @@ class Report:
         self.dataset=str(dataset);self.names=list(names);self.n=len(self.names)
         self.rows=[];self.matrix=np.zeros((self.n,self.n),np.int64);self.case_matrices=[]
         self.baseline=os.environ.get("RESEARCH_BASELINE_CSV","").strip()
+        if self.baseline and not Path(self.baseline).is_file():raise FileNotFoundError(self.baseline)
         write_json(self.path/"policy.json",dict(dataset=self.dataset,labels=self.names,
             matrix="GT rows, prediction columns",distance_unit="voxel_grid",
             nsd="equal boundary voxel counts, tolerance 2 grid units; not surfel-area weighted",
