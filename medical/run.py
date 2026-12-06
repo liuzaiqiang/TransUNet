@@ -205,6 +205,9 @@ def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_strid
             with (Path(out)/filename).open('w',newline='') as f:w=csv.DictWriter(f,fieldnames=list(rr[0]));w.writeheader();w.writerows(rr)
         # [原始第75行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]本行涉及文件系统或序列化状态，路径、文件格式及读写模式决定实际访问对象。读取时应核对数据来源和键名，写入时关注目录是否存在、覆盖风险以及异常退出留下的临时文件。文件存在本身不能证明数据内容、权重语义或实验协议正确。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
         dump(Path(out)/'summary.json',r)
+        # 独立测试集中打印已有指标；训练期评估不进入此分支，不改变统计口径。
+        from .test_report import log_test_report
+        log_test_report(r, rows)
         # [原始第76行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
         if overlay:render_directory(Path(out)/'predictions',c['dataset'],png_stride,max_png_slices)
     # [原始第77行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]本行将当前函数的计算结果或状态返回调用方，同时结束该函数本次调用。若返回多个对象，调用方需要按对应顺序解包；返回张量不自动意味着复制、转移设备或解除计算图。结合上游表达式确定每个结果的语义、形状和类型，再检查下游如何消费这些结果。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
