@@ -22,7 +22,7 @@ from .paths import SYNAPSE_SPLIT, DEFAULT_PRETRAIN
 from .experiment_paths import training_spec, training_path, test_path, training_log_name
 # [原始第10行；模块顶层]本行引入模块或命名空间中的符号，导入时执行模块顶层初始化，并将名称绑定到当前作用域。它本身不代表执行一次神经网络前向；如果缺少依赖，会在进入后续计算之前失败。阅读时查找该名称的实际调用处，区分标准库、数值库、框架和仓库内部模块；不能仅凭导入名称推断该功能已参与模型。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
 from .metrics import metric,summary
-from .topn import validate_config,should_enter,add_entry,checkpoint_name
+from .topn import validate_config,should_enter,add_entry,evaluated_checkpoint_name
 # [原始第11行；模块顶层]本行引入模块或命名空间中的符号，导入时执行模块顶层初始化，并将名称绑定到当前作用域。它本身不代表执行一次神经网络前向；如果缺少依赖，会在进入后续计算之前失败。阅读时查找该名称的实际调用处，区分标准库、数值库、框架和仓库内部模块；不能仅凭导入名称推断该功能已参与模型。推理逐切片得到类别分数，取最大类并恢复原尺寸，再合为三维体；不进行反向传播。评价先保存数值和无损预测，绘图是后续工作，不会改变正式测试范围。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
 from .visualize import save_masks, check_overlay, render_directory
 # [原始第12行；模块顶层]本行引入模块或命名空间中的符号，导入时执行模块顶层初始化，并将名称绑定到当前作用域。它本身不代表执行一次神经网络前向；如果缺少依赖，会在进入后续计算之前失败。阅读时查找该名称的实际调用处，区分标准库、数值库、框架和仓库内部模块；不能仅凭导入名称推断该功能已参与模型。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
@@ -420,6 +420,7 @@ def train(a):
                    cumulative_basic_seconds=basic_seconds,full_count=full_count,cumulative_full_seconds=full_seconds))
         logging.info('TOPN_DECISION epoch=%d rank_dice=%.8f threshold_percent=%.4f size=%d/%d admitted=%s',
                      epoch,score,threshold,len(board),a.topn,admitted)
+        full=None
         if admitted:
             if topn_enabled:
                 # 第二阶段：只对Synapse入榜候选重新完整推理原12例。
@@ -431,7 +432,7 @@ def train(a):
                 t_full=time.perf_counter()
                 full=evaluate(m,c,s,d,phase,limit=1 if a.smoke else 0,surface=True,details=True)
                 elapsed_full=time.perf_counter()-t_full;full_seconds+=elapsed_full;full_count+=1
-                p=out/checkpoint_name(epoch,full['dice'],full['hd95'])
+                p=out/evaluated_checkpoint_name(epoch,full,smoke=a.smoke)
                 entry=dict(epoch=epoch,iteration=it,rank_dice=score,val_dice=score,
                            full_dice=full['dice'],full_hd95=full['hd95'],full_iou=full['iou'],full_assd=full['assd'],
                            rank_dice_percent=score*100,full_dice_percent=full['dice']*100,
@@ -452,11 +453,18 @@ def train(a):
                 logging.info('TOPN_FULL_RESULT %s',entry)
             else:
                 # 关闭TopN：仅严格刷新历史最高验证Dice时覆盖best.pth。
-                p=out/'best.pth'
+                # Keep the existing best-only selection, but evaluate the selected weights fully before saving.
+                full=evaluate(m,c,s,d,'val' if a.smoke else 'test',limit=1 if a.smoke else 0,surface=True,details=True)
+                p=out/evaluated_checkpoint_name(epoch,full,prefix='best',smoke=a.smoke)
+                previous=board[0]['checkpoint'] if board else None
                 entry=dict(epoch=epoch,iteration=it,rank_dice=score,val_dice=score,
                            checkpoint=p.name,selection_split=selection_split)
                 atomic_save(dict(model=m.state_dict(),config=c,epoch=epoch,iteration=it,val_dice=score),p)
+                dump(p.with_suffix('.metrics.json'),full)
                 board=[entry];publish_topn(out,c,board)
+                if previous and previous != p.name:
+                    (out/previous).unlink()
+                    (out/previous).with_suffix('.metrics.json').unlink(missing_ok=True)
         row['elapsed_s']=time.perf_counter()-t
         hist.append(row);dump(out/'history.json',hist)
         with (out/'history.csv').open('w',newline='') as f:w=csv.DictWriter(f,fieldnames=list(row));w.writeheader();w.writerows(hist)
@@ -467,7 +475,11 @@ def train(a):
         return
     # 保存固定训练预算结束后的权重，不依赖入榜结果，不额外推理，不占榜单容量。
     if save_last==1:
-        final_path=out/'last.pth'
+        # Reuse final-epoch full evaluation if already performed; otherwise evaluate once.
+        if full is None:
+            full=evaluate(m,c,s,d,'val' if a.smoke else 'test',limit=1 if a.smoke else 0,surface=True,details=True)
+        final_path=out/evaluated_checkpoint_name(epoch,full,prefix='last',smoke=a.smoke)
+        dump(out/'last_metrics.json',full)
         atomic_save(dict(model=m.state_dict(),config=c,epoch=epoch,iteration=it,val_dice=score),final_path)
         dump(out/'last.json',dict(checkpoint=final_path.name,selection='fixed_training_budget',epoch=epoch,iteration=it,val_dice=score))
         logging.info('LAST_CHECKPOINT saved=%s epoch=%d iteration=%d val_dice=%.8f',final_path,epoch,it,score)
@@ -527,7 +539,7 @@ def test(a):
     logging.info('[FILE_CHECK_OK] kind=DATASET_INDEX root=%s split_sha256=%s',c['data_root'],fp)
     # [原始第153行；def test(a):]这行把已读权重写入注册参数或调用权重恢复过程，属于状态变更，不是普通的特征赋值。原地复制要求来源和目标形状兼容，并遵守正确的轴顺序；通常应在无梯度作用域执行。严格加载能够暴露键名不符，不应使用宽松选项掩盖不同模型结构。权重转换必须核对来源键名、张量形状和排列；JAX卷积核常为HWIO而PyTorch为OIHW，线性核可能需要转置。官方初始化文件不能当成已经学会医学分割的完整模型。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     c=dict(c)
-    if c.get('synapse_protocol')=='original_18_12' and path.name=='last.pth':c['selection']='fixed_training_budget; shared 12-case evaluation (not independent)'
+    if c.get('synapse_protocol')=='original_18_12' and (path.name=='last.pth' or path.name.startswith('last_epoch_')):c['selection']='fixed_training_budget; shared 12-case evaluation (not independent)'
     m=build(c)
     with audited_load('CHECKPOINT_MODEL_STRICT',path):
         m.load_state_dict(q['model'],strict=True)

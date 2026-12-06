@@ -33,7 +33,7 @@ class TopNFlowTests(unittest.TestCase):
                 calls.append(('full',epoch[0],phase,limit))
                 # Deliberately reverse test quality relative to ranking Dice.
                 return dict(dice=1-scores[epoch[0]-1],hd95=float(epoch[0]),iou=.2,assd=2.,hd95_n=3,dice_n=4,
-                            by_case={'a':{},'b':{}},slices=4,distance_unit='voxel_grid',case_class_metrics=[])
+                            by_case={str(i):{} for i in range(12)},by_organ={n:{'dice':.75} for n in run.NAMES[1:]},slices=4,distance_unit='voxel_grid',case_class_metrics=[])
             for name,value in [('ROOT',root),('state',lambda c:(state,'test-fingerprint')),
                                ('cases',lambda *a:[('val',np.zeros((1,8,8)),np.zeros((1,8,8)))]),
                                ('Training',lambda *a:ds),('ACDCTraining',lambda *a:ds),('build',StandIn),
@@ -58,7 +58,9 @@ class TopNFlowTests(unittest.TestCase):
             self.assertEqual(train_log.count('[FILE_LOAD_OK] kind=PRETRAINED'),1)
             self.assertIn('[FILE_CHECK_OK] kind=DATASET_INDEX',train_log)
             self.assertEqual([e for t,e,p,l in calls if t=='basic'],list(range(1,7)))
-            self.assertEqual([e for t,e,p,l in calls if t=='full'],expected)
+            all_full = expected if enabled or dataset=='ACDC' else [1,2,3,5]
+            if dataset=='Synapse' and save_last and 6 not in all_full:all_full=[*all_full,6]
+            self.assertEqual([e for t,e,p,l in calls if t=='full'],all_full)
             self.assertTrue(all(p=='test' and l==0 for t,e,p,l in calls if t=='full'))
             if dataset=='ACDC':
                 self.assertEqual(expected,[])
@@ -76,17 +78,19 @@ class TopNFlowTests(unittest.TestCase):
             board=json.loads((out/'topn.json').read_text())
             self.assertEqual([e['epoch'] for e in board],retained)
             actual={p.name for p in out.glob('*.pth')}
-            self.assertEqual(actual,{e['checkpoint'] for e in board}|({'last.pth'} if save_last else set()))
+            last_name=json.loads((out/'last.json').read_text())['checkpoint'] if save_last else None
+            self.assertEqual(actual,{e['checkpoint'] for e in board}|({last_name} if save_last else set()))
+            self.assertTrue(all('_Aorta75.00_GB75.00_KL75.00_KR75.00_Liver75.00_PC75.00_SP75.00_SM75.00.pth' in n for n in actual))
             self.assertEqual(json.loads((out/'config.json').read_text())['save_last'],save_last)
             self.assertEqual(json.loads((out/'evaluation_summary.json').read_text())['full_count'],len(expected))
-            self.assertEqual((out/'last.pth').exists(),bool(save_last))
+            self.assertEqual(bool(list(out.glob('last_epoch_*.pth'))),bool(save_last))
             self.assertEqual((out/'last.json').exists(),bool(save_last))
             if save_last:
-                q=torch.load(out/'last.pth',map_location='cpu',weights_only=True)
+                q=torch.load(out/last_name,map_location='cpu',weights_only=True)
                 self.assertEqual((q['epoch'],q['iteration'],q['val_dice']),(6,6,.81))
                 self.assertEqual(q['config']['save_last'],1)
-                self.assertEqual(json.loads((out/'last.json').read_text())['checkpoint'],'last.pth')
-                b=SimpleNamespace(dataset=dataset,checkpoint=str(out/'last.pth'),out=str(root/'last_eval'),
+                self.assertTrue(last_name.startswith('last_epoch_006_'))
+                b=SimpleNamespace(dataset=dataset,checkpoint=str(out/last_name),out=str(root/'last_eval'),
                                   device='cpu',phase='test',limit=0,overlay=False)
                 run.test(b)
                 self.assertEqual(json.loads((Path(b.out)/'test_config.json').read_text())['epoch'],6)
@@ -109,7 +113,7 @@ class TopNFlowTests(unittest.TestCase):
                 self.assertIn('[FILE_LOAD_OK] kind=CHECKPOINT_MODEL_STRICT',test_log)
                 self.assertIn('[FILE_LOAD_OK] kind=CHECKPOINT_INDEX',test_log)
             elif board:
-                self.assertEqual(board[0]['checkpoint'],'best.pth')
+                self.assertTrue(board[0]['checkpoint'].startswith('best_epoch_005_'))
             else:
                 self.assertFalse((out/'best.json').exists())
 

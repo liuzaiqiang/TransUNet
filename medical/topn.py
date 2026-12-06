@@ -35,3 +35,21 @@ def checkpoint_name(epoch, dice, hd95):
         raise ValueError('Invalid full evaluation HD95')
     distance='NA' if hd95 is None else f'{hd95:.4f}'
     return f'epoch_{epoch:03d}_dice_{dice*100:.4f}_hd95_{distance}.pth'
+
+
+SYNAPSE_ORGANS = (('Aorta','aorta'), ('GB','gallbladder'), ('KL','left kidney'), ('KR','right kidney'), ('Liver','liver'), ('PC','pancreas'), ('SP','spleen'), ('SM','stomach'))
+
+def evaluated_checkpoint_name(epoch, result, prefix='epoch', smoke=False):
+    """Use the same evaluated weights and unrounded metrics as the existing report."""
+    if not smoke and len(result['by_case']) != 12:
+        raise ValueError('Expected all 12 Synapse test cases before naming checkpoint')
+    name = checkpoint_name(epoch, result['dice'], result['hd95'])[:-4]
+    if prefix != 'epoch':
+        name = prefix + '_' + name
+    fields = []
+    for short, organ in SYNAPSE_ORGANS:
+        value = result['by_organ'][organ]['dice']
+        if value is not None and (not math.isfinite(value) or not 0 <= value <= 1):
+            raise ValueError('Invalid Dice for ' + organ)
+        fields.append(short + ('NA' if value is None else f'{value*100:.2f}'))
+    return name + '_' + '_'.join(fields) + '.pth'
