@@ -207,6 +207,8 @@ def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_strid
             # [原始第74行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]本行建立上下文管理作用域，进入和退出时由对象管理相应资源或运行模式；缩进结束时即离开此作用域，即使内部抛出异常也按上下文协议处理。对文件来说应关注句柄生命周期；对张量模式来说应区分梯度记录与参数是否可训练。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
             with (Path(out)/filename).open('w',newline='') as f:w=csv.DictWriter(f,fieldnames=list(rr[0]));w.writeheader();w.writerows(rr)
         # [原始第75行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]本行涉及文件系统或序列化状态，路径、文件格式及读写模式决定实际访问对象。读取时应核对数据来源和键名，写入时关注目录是否存在、覆盖风险以及异常退出留下的临时文件。文件存在本身不能证明数据内容、权重语义或实验协议正确。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
+        from .test_report import attach_confusion_totals
+        attach_confusion_totals(r, rows)
         dump(Path(out)/'summary.json',r)
         # 独立测试集中打印已有指标；训练期评估不进入此分支，不改变统计口径。
         from .test_report import log_test_report

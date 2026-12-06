@@ -1,6 +1,6 @@
 import unittest
 from copy import deepcopy
-from medical.test_report import METRIC_KEYS, log_test_report
+from medical.test_report import METRIC_KEYS, log_test_report, attach_confusion_totals
 
 
 class TestEvaluationReport(unittest.TestCase):
@@ -23,6 +23,12 @@ class TestEvaluationReport(unittest.TestCase):
             result.update(phase='test', distance_unit='voxel_grid',
                           by_case={c: aggregate([r for r in rows if r['case'] == c]) for c in cases},
                           by_organ={n: aggregate([r for r in rows if r['organ'] == n]) for n in names})
+            for row in rows:
+                row.update(tp=3, tn=10, fp=2, fn=1)
+            attach_confusion_totals(result, rows)
+            self.assertEqual(result['tp'], 3 * len(rows))
+            self.assertEqual(result['by_case'][cases[0]]['tn'], 10 * len(names))
+            self.assertEqual(result['by_organ'][names[0]]['fn'], count)
             original = deepcopy((result, rows))
             with self.assertLogs(level='INFO') as captured:
                 log_test_report(result, rows)
@@ -34,6 +40,7 @@ class TestEvaluationReport(unittest.TestCase):
             self.assertTrue(any('hd95=NA' in x and 'empty=one' in x for x in lines))
             self.assertTrue(any('dice=0.750000' in x for x in lines))
             self.assertTrue(any('hd95=0.750000({}/{})'.format(len(rows)-1, len(rows)) in x and 'OVERALL_MEAN' in x for x in lines))
+            self.assertTrue(any('CASE_ORGAN case=' in x and 'TP=3 TN=10 FP=2 FN=1' in x for x in lines))
             self.assertEqual((result, rows), original)
 
 
