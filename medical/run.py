@@ -144,7 +144,7 @@ def cases(c,s,phase):
 # [原始第46行；def cases(c,s,phase):]装饰器会在函数定义时包装或变换其行为，实际调用仍遵循下方函数的参数约定。需要区分禁用梯度记录、设置模型评估模式以及冻结可训练参数，这些操作的效果不同；若用在测试推理中，应核对函数范围，不应把装饰器随意移到正式训练计算之外。这里的输入来源、输出去向及实际调用场景均应与当前函数的上下文对应；阅读时把参数定义、状态变化和最终消费者连成完整链路，不应脱离代码所在模块猜测其效果。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
 @torch.inference_mode()
 # [原始第47行；def predict(m,x,c,d):]本行定义函数入口，括号内为位置参数、默认参数或关键字参数；只有调用时才执行函数体。阅读时从调用者追踪实参，再顺着函数体确认输入输出及可能的副作用，尤其注意默认值是否被正式启动器覆盖。若属于类方法，首个 self 表示当前实例，参数和子模块通过它访问。推理逐切片得到类别分数，取最大类并恢复原尺寸，再合为三维体；不进行反向传播。评价先保存数值和无损预测，绘图是后续工作，不会改变正式测试范围。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
-def predict(m,x,c,d):
+def predict(m,x,c,d,confidence=None,gt=None):
     # [原始第48行；def predict(m,x,c,d):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。推理逐切片得到类别分数，取最大类并恢复原尺寸，再合为三维体；不进行反向传播。评价先保存数值和无损预测，绘图是后续工作，不会改变正式测试范围。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     m.eval();out=[];fw=0.;start=time.perf_counter()
     # [原始第49行；def predict(m,x,c,d):]这是一处循环控制，冒号后的缩进块会按迭代对象或条件重复执行。循环变量的取值决定每次处理的是哪个层、类别、病例或批次；应检查边界、顺序和累计状态，不能误认为整个循环只执行一次。若内部有参数更新或文件写入，要以实际迭代次数估算其开销。推理逐切片得到类别分数，取最大类并恢复原尺寸，再合为三维体；不进行反向传播。评价先保存数值和无损预测，绘图是后续工作，不会改变正式测试范围。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
@@ -155,6 +155,9 @@ def predict(m,x,c,d):
         if z.shape!=(1,c['classes'],c['size'],c['size']) or not torch.isfinite(z).all():raise RuntimeError('Invalid output logits')
         # [原始第52行；def predict(m,x,c,d):]本行涉及矩阵乘法或类别/注意力归一化与选择；矩阵乘法要求相应内维相等，softmax 在指定轴上将分数转换为归一化权重，argmax 则选择最大项索引而不是输出概率。应从实际函数和 dim 参数判断本行作用，避免误将训练 logits 提前离散化。读取后需确认图像、标签对应且有限；连续图像插值与离散整数掩膜插值应区别。训练增强使用同步几何变换，测试不应随机增强；数据文件句柄在读取后及时关闭。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
         out.append(resize(z.argmax(1)[0].cpu().numpy().astype(np.uint8),*sl.shape,0))
+        if confidence is not None:
+            conf=resize(z.softmax(1).amax(1)[0].cpu().numpy(),*sl.shape,0)
+            confidence.add(out[-1],gt[len(out)-1],conf)
     # [原始第53行；def predict(m,x,c,d):]本行将当前函数的计算结果或状态返回调用方，同时结束该函数本次调用。若返回多个对象，调用方需要按对应顺序解包；返回张量不自动意味着复制、转移设备或解除计算图。结合上游表达式确定每个结果的语义、形状和类型，再检查下游如何消费这些结果。推理逐切片得到类别分数，取最大类并恢复原尺寸，再合为三维体；不进行反向传播。评价先保存数值和无损预测，绘图是后续工作，不会改变正式测试范围。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     return np.stack(out),fw,time.perf_counter()-start
 
@@ -167,16 +170,24 @@ def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_strid
     # [原始第58行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     rows=[];times=[];start=time.perf_counter();names=NAMES if c['dataset']=='Synapse' else ACDC_NAMES
     # [原始第59行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]这是一处循环控制，冒号后的缩进块会按迭代对象或条件重复执行。循环变量的取值决定每次处理的是哪个层、类别、病例或批次；应检查边界、顺序和累计状态，不能误认为整个循环只执行一次。若内部有参数更新或文件写入，要以实际迭代次数估算其开销。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
+    from .research_diagnostics import Report, Confidence, case_matrices, counts_from_matrix
+    report=Report(out,c['dataset'],names) if out else None
     for name,x,y in islice(cases(c,s,phase),limit or None):
         # [原始第60行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
         if out and c['dataset']=='Synapse':logging.info('TEST_CASE_START case=%s shape=%s',name,x.shape)
-        t=time.perf_counter();p,fw,pr=predict(m,x,c,d);cr=[]
+        confidence=Confidence(c['classes']) if report else None
+        t=time.perf_counter();p,fw,pr=predict(m,x,c,d,confidence,y);cr=[]
+        matrices=case_matrices(p,y,c['classes']) if report else None
         if out and c['dataset']=='Synapse':logging.info('TEST_METRICS_START case=%s prediction_seconds=%.3f',name,pr)
         # [原始第61行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]这是一处循环控制，冒号后的缩进块会按迭代对象或条件重复执行。循环变量的取值决定每次处理的是哪个层、类别、病例或批次；应检查边界、顺序和累计状态，不能误认为整个循环只执行一次。若内部有参数更新或文件写入，要以实际迭代次数估算其开销。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
         for k in range(1,c['classes']):
             # [原始第62行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]本行向现有容器追加或更新内容，通常改变对象自身而不创建独立的新对象。容器中元素顺序和键值语义会影响后续遍历、拼接或统计。需要特别留意保存的是引用还是独立副本，以及循环内是否不断累积大张量或重复记录，从而产生额外内存开销。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
             if out and c['dataset']=='Synapse':logging.info('TEST_METRIC_ORGAN case=%s label=%d organ=%s',name,k,names[k])
-            r=metric(p==k,y==k,surface=surface);r.update(case=name,class_id=k,organ=names[k]);rows.append(r);cr.append(r)
+            r=metric(p==k,y==k,surface=surface,counts=counts_from_matrix(matrices[0],k) if report else None,diagnostic=bool(report))
+            r.update(case=name,class_id=k,organ=names[k]);rows.append(r);cr.append(r)
+        if report:report.add_case(name,p,y,cr,matrices,confidence)
+        # Existing metrics.csv keeps its schema; the extra fields have their own report.
+        for record in cr:record.pop('surface_diagnostics',None)
         # [原始第63行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
         met=time.perf_counter()-t-pr
         # [原始第64行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
@@ -213,6 +224,7 @@ def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_strid
         # 独立测试集中打印已有指标；训练期评估不进入此分支，不改变统计口径。
         from .test_report import log_test_report
         log_test_report(r, rows)
+        report.finish()
         # [原始第76行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
         if overlay:render_directory(Path(out)/'predictions',c['dataset'],png_stride,max_png_slices)
     # [原始第77行；def evaluate(m,c,s,d,phase,out=None,limit=0,overlay=False,surface=True,png_stride=1,max_pn]本行将当前函数的计算结果或状态返回调用方，同时结束该函数本次调用。若返回多个对象，调用方需要按对应顺序解包；返回张量不自动意味着复制、转移设备或解除计算图。结合上游表达式确定每个结果的语义、形状和类型，再检查下游如何消费这些结果。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。这是正式实验的调度主线，训练、独立验证、TopN选择、测试和预测文件保存串联在此。原作者网络及损失不因工程适配被替换，正式测试必须使用验证集选中的完整权重，不能借测试结果筛选。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
@@ -398,6 +410,9 @@ def train(a):
         v=evaluate(m,c,s,d,'val',limit=1 if a.smoke else 0,surface=False)
         elapsed_basic=time.perf_counter()-t_basic;basic_seconds+=elapsed_basic
         score=v['dice']
+        organ_row=dict(epoch=epoch,phase=v['phase'],**{name:values['dice'] for name,values in v['by_organ'].items()})
+        append_csv(out/'epoch_organ_dice.csv',organ_row)
+        logging.info('EPOCH_ORGAN_DICE %s',organ_row)
         if score is None or not np.isfinite(score):raise RuntimeError('Undefined/nonfinite validation Dice')
         # ACDC只根据独立验证Dice保存单一best.pth。此分支提前结束本轮，
         # 不执行TopN判断、完整测试、榜单写入或淘汰机制。
