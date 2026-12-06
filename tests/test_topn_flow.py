@@ -29,7 +29,7 @@ class TopNFlowTests(unittest.TestCase):
                 if out is not None:return {}
                 if not surface:
                     epoch[0]+=1;calls.append(('basic',epoch[0],phase,limit))
-                    return {'dice':scores[epoch[0]-1],'iou':.4}
+                    return {'dice':scores[epoch[0]-1],'iou':.4,'phase':phase,'by_organ':{n:{'dice':scores[epoch[0]-1]} for n in (run.NAMES if dataset=='Synapse' else run.ACDC_NAMES)[1:]}}
                 calls.append(('full',epoch[0],phase,limit))
                 # Deliberately reverse test quality relative to ranking Dice.
                 return dict(dice=1-scores[epoch[0]-1],hd95=float(epoch[0]),iou=.2,assd=2.,hd95_n=3,dice_n=4,
