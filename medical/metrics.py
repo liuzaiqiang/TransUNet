@@ -20,6 +20,15 @@ def metric(pred,gt,surface=True,spacing=None):
     # [原始第11行；def metric(pred,gt,surface=True,spacing=None):]此处改变控制流，只有满足对应条件或异常路径才进入后面的缩进块；不同分支可能决定形状调整、资源处理或权重选择方式。检查比较的是何种状态而非只看变量名，尤其是空值、布尔开关及默认值。条件分支的存在不表示所有路径在一次运行中都会执行。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。指标按每个病例每个前景类二值化计算，区域重叠与表面距离是不同统计量。空掩膜及距离未定义值须显式记录，当前距离为网格单位而非默认毫米；不能拿旧工具的空掩膜处理规则直接混算。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
     if surface and not both_empty and not one_empty:
         # [原始第12行；def metric(pred,gt,surface=True,spacing=None):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。指标按每个病例每个前景类二值化计算，区域重叠与表面距离是不同统计量。空掩膜及距离未定义值须显式记录，当前距离为网格单位而非默认毫米；不能拿旧工具的空掩膜处理规则直接混算。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
+        # Only the joint foreground bounding box is needed for exact surface distances.
+        # Keep overlap/confusion counts on the full mask, and preserve exterior-zero erosion.
+        if p.ndim==3:
+            roi=[]
+            for axis in range(p.ndim):
+                other=tuple(i for i in range(p.ndim) if i!=axis)
+                occupied=np.flatnonzero(p.any(axis=other)|g.any(axis=other))
+                roi.append(slice(int(occupied[0]),int(occupied[-1])+1))
+            p,g=p[tuple(roi)],g[tuple(roi)]
         st=generate_binary_structure(p.ndim,1); ps=p^binary_erosion(p,structure=st,border_value=0); gs=g^binary_erosion(g,structure=st,border_value=0)
         # [原始第13行；def metric(pred,gt,surface=True,spacing=None):]此处建立名称绑定或更新属性、容器元素等状态，等号右侧先求值，再由左侧接收。它可能仅保存配置，也可能计算张量或调用有副作用的函数，须根据右侧实际表达式区分；阅读时沿变量定义和后续使用追踪形状、类型、取值来源，尤其不要将赋值一概理解为深复制。区域指标由交集和误分体素统计，表面指标用边界及距离变换，空掩膜未定义值需保留计数。宏平均不能与全体素微平均混淆，物理距离依赖真实 spacing。指标按每个病例每个前景类二值化计算，区域重叠与表面距离是不同统计量。空掩膜及距离未定义值须显式记录，当前距离为网格单位而非默认毫米；不能拿旧工具的空掩膜处理规则直接混算。本行的实际写法见下方保留的原始语句。检查时以当前数据和配置为准，尤其要区分代码明确执行的操作与仅在其他模型或论文中存在的机制。
         a=distance_transform_edt(~gs,sampling=spacing)[ps]; b=distance_transform_edt(~ps,sampling=spacing)[gs]
